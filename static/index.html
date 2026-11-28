@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Picoq · Shop by voice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">P</span><div><b>Picoq</b><small id="shopline">Sample Kirana · Gowribidanur</small></div></div>
+  <div class="langs" role="radiogroup" aria-label="Language">
+    <button data-lang="" aria-checked="true">Auto</button>
+    <button data-lang="kn">ಕನ್ನಡ</button>
+    <button data-lang="te">తెలుగు</button>
+    <button data-lang="hi">हिंदी</button>
+  </div>
+</header>
+
+<div class="keys" id="keys"></div>
+
+<nav class="ask" aria-label="Ask">
+  <button data-ask="profit">💰 Most money</button>
+  <button data-ask="stuck">📦 What's stuck</button>
+  <button data-ask="reorder">🔁 Reorder</button>
+  <button data-ask="today">📅 Today</button>
+  <button data-say="Clear the shampoos">🏷️ Clear stock</button>
+</nav>
+
+<main id="feed" aria-live="polite">
+  <div class="hello">
+    <h1>Hold the mic and speak</h1>
+    <p>Kannada, Telugu or Hindi, mixed with English names is fine. Try:</p>
+    <div class="examples" id="examples"></div>
+  </div>
+</main>
+
+<footer class="bar">
+  <div class="counter"><label><input type="checkbox" id="counter"> Listen at counter</label><span id="countertag"></span></div>
+  <form id="typed" class="typed">
+    <input id="text" autocomplete="off" placeholder="Or type what you'd say…" aria-label="Type what you would say">
+    <label class="cam" title="Photo of a bill"><input type="file" id="photo" accept="image/*" capture="environment" hidden>📷</label>
+    <button type="submit" class="send" aria-label="Send">➤</button>
+  </form>
+  <button id="mic" class="mic" aria-label="Hold to talk"><span>🎙️</span><small id="micnote">Hold to talk</small></button>
+</footer>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

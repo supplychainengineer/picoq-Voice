@@ -1,0 +1,81 @@
+# Picoq: run a small shop by voice
+
+India's small shop owners see what leaves the shelf, but not what it earned. Picoq lets the owner **speak** the shop's
+numbers in Kannada, Telugu or Hindi (mixed with English product names), and answers the questions that matter:
+**what made me the most money, what's stuck, and what should I reorder.**
+
+This repo is the hackathon prototype: a one-screen mobile web app with a sample kirana store and 60 days of
+made-up sales already loaded.
+
+## Run it
+
+```bash
+docker compose up
+```
+
+Open **http://localhost:3000**. No keys and no `.env` file are needed.
+
+Use **Chrome** for voice (hold the green mic). In any browser you can tap the example phrases or type what you'd say.
+
+## What it does
+
+| Say (or type) | Picoq |
+|---|---|
+| `eradu Colgate ondu Lux 475 UPI` (Kannada) / `రెండు కోల్గేట్, ఒక లక్స్` (Telugu) / `do Colgate ek Lux, cash` (Hindi) | A **sale card**: items, prices from the shop's list, total, payment. Save with a tap or by saying *haudu / avunu / haan*. Stock goes down. |
+| `do Colgate ek Lux total 455 cash` | The spoken total doesn't match ₹475: *"I make it ₹475, you said ₹455. Which is right?"* with both as buttons. |
+| `Received 20 Colgate at 82 each` / `Colgate ippattu bandide, 82` / `Bees Colgate aaye, 82 wala` | **Stock in**: quantity and cost. The product's cost becomes the average of what's on the shelf and what came in. |
+| `What made me the most money this month?` | Top products by **profit** (sales minus cost), not by how many sold: *"Pantene made you the most… Nandini Milk sold more, but earned less."* |
+| `What's stuck?` / `ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ` | Items unsold for 21 days and the cash locked in them. |
+| `What should I reorder?` | High-profit items with under 7 days of stock left, with a quantity for 14 days. |
+| `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap. |
+| `cancel the last one` / `hindakke` / `venakki` / `wapas` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
+
+Every reply is shown and **spoken** in the language used.
+
+**Listen at counter**: keeps the mic on at the counter and turns only sale phrases into cards to confirm. Nothing
+else that is said is kept.
+
+**Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
+
+## When things go wrong
+
+- **Noise:** if speech confidence is below 0.6, Picoq doesn't guess. It asks again in the user's language
+  (*Matte heli? / Malli cheppandi? / Phir se boliye?*) and shows what it half-heard in grey.
+- **Misheard product:** fuzzy matching against every product's names in English letters and Kannada, Telugu and
+  Hindi script.
+  - 80% or more: used, with the match shown (*heard "colget" → Colgate Charcoal*).
+  - 50–80%: the top 3 shown as buttons.
+  - Below 50%: offer to add a new product.
+- **Learning:** when the owner picks the right product, the misheard word is saved for that shop, so next time it's
+  understood (*Learnt: "colget" = Colgate*).
+- **Mixed languages and numbers:** spoken numbers in all three languages and both scripts, including compounds:
+  *nooru tombattu* = 190, *eradu nooru* = 200, *dedh sau* = 150. Digits said next to each other ("20 82") are kept apart.
+- **Offline:** a save that can't reach the server is kept on the phone and synced when it's back online.
+- **Nothing saves without a tap or a spoken "yes".**
+
+## Environment variables (all optional)
+
+Copy `.env.example` to `.env` to switch these on. Without them the app runs fully and the features that need a key say "key not set".
+
+| Variable | What it adds | Without it |
+|---|---|---|
+| `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech | The browser's speech recognition and voices (Chrome) |
+| `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and rewrites sentences the built-in rules can't read | Bill photos say "key not set"; everything else works |
+| `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
+
+## How it's built
+
+```
+app/lang.py      spoken numbers, command words and replies in Kannada, Telugu, Hindi (both scripts)
+app/parse.py     what was said -> sale / stock in / question / deal; fuzzy product matching with confidence
+app/insights.py  profit by product, stuck stock, reorder list, today, deal pricing
+app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
+app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
+app/main.py      FastAPI routes
+static/          the one-screen app: hold-to-talk, cards, undo, counter listening, offline queue
+tests/           python -m unittest discover -s tests
+```
+
+- **Stack:** Python 3.12, FastAPI, SQLite, plain HTML/JS.
+- **Data:** kept in a Docker volume (`picoq-data`). Delete the volume to start again with the sample shop.
+- **Prices:** all sample products and prices are invented for the demo.

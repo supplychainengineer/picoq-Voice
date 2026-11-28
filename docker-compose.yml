@@ -1,0 +1,16 @@
+services:
+  picoq:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # All optional: the app starts and works without them (features that need one say "key not set").
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PICOQ_MODEL: ${PICOQ_MODEL:-claude-sonnet-5-5}
+    volumes:
+      - picoq-data:/data
+    restart: unless-stopped
+
+volumes:
+  picoq-data:

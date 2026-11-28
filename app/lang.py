@@ -1,0 +1,187 @@
+"""Kannada, Telugu and Hindi for a shop counter: spoken numbers, command words, and Picoq's replies.
+
+Speech-to-text returns either the native script ("ಎರಡು ಕೋಲ್ಗೇಟ್") or Latin letters ("eradu Colgate"), often mixed with
+English product names, so every word list has both. Numbers can be digits, words, or both ("nooru tombattu" = 190).
+"""
+import re
+
+# --- numbers -----------------------------------------------------------------------------------------------------
+NUMBER_WORDS = {
+    # Kannada (Latin)
+    "ondu": 1, "ond": 1, "eradu": 2, "yeradu": 2, "mooru": 3, "muru": 3, "naalku": 4, "nalku": 4, "aidu": 5, "aaru": 6,
+    "elu": 7, "yelu": 7, "entu": 8, "ombattu": 9, "hattu": 10, "ippattu": 20, "moovattu": 30, "nalavattu": 40,
+    "aivattu": 50, "aravattu": 60, "eppattu": 70, "embattu": 80, "tombattu": 90, "nooru": 100, "nuru": 100,
+    # Kannada (script)
+    "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5, "ಆರು": 6, "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9,
+    "ಹತ್ತು": 10, "ಇಪ್ಪತ್ತು": 20, "ಮೂವತ್ತು": 30, "ನಲವತ್ತು": 40, "ಐವತ್ತು": 50, "ಅರವತ್ತು": 60, "ಎಪ್ಪತ್ತು": 70,
+    "ಎಂಬತ್ತು": 80, "ತೊಂಬತ್ತು": 90, "ನೂರು": 100, "ನೂರ": 100,
+    # Telugu (Latin)
+    "oka": 1, "okati": 1, "rendu": 2, "moodu": 3, "mudu": 3, "naalugu": 4, "nalugu": 4, "ayidu": 5, "edu": 7,
+    "enimidi": 8, "tommidi": 9, "padi": 10, "iravai": 20, "muppai": 30, "nalabhai": 40, "yabhai": 50, "aravai": 60,
+    "debbai": 70, "enabhai": 80, "tombhai": 90, "vanda": 100, "vandala": 100,
+    # Telugu (script)
+    "ఒకటి": 1, "ఒక": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8,
+    "తొమ్మిది": 9, "పది": 10, "ఇరవై": 20, "ముప్పై": 30, "నలభై": 40, "యాభై": 50, "అరవై": 60, "డెబ్బై": 70,
+    "ఎనభై": 80, "తొంభై": 90, "వంద": 100, "నూరు": 100,
+    # Hindi (Latin)
+    "ek": 1, "do": 2, "teen": 3, "tin": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5, "chhe": 6, "che": 6,
+    "saat": 7, "aath": 8, "nau": 9, "das": 10, "bees": 20, "tees": 30, "chalis": 40, "pachas": 50, "saath": 60,
+    "sattar": 70, "assi": 80, "nabbe": 90, "sau": 100, "dedh": 1.5, "dhai": 2.5,
+    # Hindi (script)
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10,
+    "बीस": 20, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70, "अस्सी": 80, "नब्बे": 90, "सौ": 100,
+    "डेढ़": 1.5, "ढाई": 2.5,
+    # English
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "hundred": 100, "a": None,
+}
+NUMBER_WORDS = {k: v for k, v in NUMBER_WORDS.items() if v is not None}
+
+
+def number(token: str) -> float | None:
+    """'12' / '82.5' / 'eradu' / 'ಎರಡು' -> a number; anything else -> None."""
+    t = token.strip("₹,.").casefold()
+    if re.fullmatch(r"\d+(\.\d+)?", t):
+        return float(t)
+    return NUMBER_WORDS.get(t)
+
+
+def combine(values: list[float]) -> float:
+    """Spoken numbers in a row: 'nooru tombattu' -> 190, 'eradu nooru' -> 200, 'dedh sau' -> 150."""
+    total, current = 0.0, 0.0
+    for v in values:
+        if v == 100:
+            current = (current or 1) * 100
+            total, current = total + current, 0.0
+        else:
+            current += v
+    return total + current
+
+
+# --- command words ---------------------------------------------------------------------------------------------------
+def _words(*groups: str) -> set[str]:
+    return {w.casefold() for g in groups for w in g.split("|")}
+
+
+STOCK_IN = _words("received|receive|got|arrived|stock|maal|delivery",
+                  "bandide|bantu|bandu|banthu|ಬಂದಿದೆ|ಬಂತು|ಬಂದವು",
+                  "vachayi|vacchayi|vachindi|వచ్చాయి|వచ్చింది",
+                  "aaye|aaya|aayi|aya|आए|आया|आई")
+PAYMENT = {"upi": "UPI", "gpay": "UPI", "phonepe": "UPI", "paytm": "UPI", "online": "UPI", "scan": "UPI",
+           "cash": "cash", "nagadu": "cash", "ನಗದು": "cash", "nagadhu": "cash", "నగదు": "cash", "nakad": "cash",
+           "नकद": "cash", "कैश": "cash", "ಕ್ಯಾಶ್": "cash", "క్యాష్": "cash"}
+TOTAL = _words("total|ottu|ಒಟ್ಟು|motham|mottam|మొత్తం|kul|कुल|टोटल|ಟೋಟಲ್|టోటల్")
+AT = _words("at|@|each|rate|ge|ಗೆ|ki|ka|के|की|ku|కు|wala|wale|वाला|वाले|per")
+YES = _words("yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
+NO = _words("no|nope|illa|ಇಲ್ಲ|ledu|లేదు|vaddu|వద్దు|nahi|nahin|नहीं|बेकार")
+UNDO = _words("undo|cancel|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
+FILLER = _words("rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
+                "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
+                "pack|packet|packets|kg|g|gm|grams|ml|l|litre|liter|each|to|is|was|it|please|madam|sir|anna|akka|"
+                "bhaiya|ಅಣ್ಣ|అన్న|भैया|kodi|ಕೊಡಿ|ivvandi|ఇవ్వండి|dijiye|दीजिए|beku|ಬೇಕು|kavali|కావాలి|chahiye|चाहिए")
+
+# questions the owner asks (any one word, or phrase, is enough)
+ASK = {
+    "profit": _words("profit|money|earned|earn|labha|laabha|ಲಾಭ|labham|laabham|లాభం|munafa|मुनाफा|मुनाफ़ा|fayda|फायदा|kamai|कमाई"),
+    "stuck": _words("stuck|dead|not selling|slow|hogilla|ಹೋಗಿಲ್ಲ|maaratavagilla|ಮಾರಾಟವಾಗಿಲ್ಲ|ammaledu|అమ్మలేదు|"
+                    "ammudavaledu|అమ్ముడవలేదు|bik nahi|nahi bika|नहीं बिका|नहीं बिके|फँसा|phansa"),
+    "reorder": _words("reorder|re-order|order|tarisu|ತರಿಸು|tarisabeku|ತರಿಸಬೇಕು|teppinchu|తెప్పించు|konali|కొనాలి|"
+                      "mangana|mangao|मँगाना|मंगाना|मँगाऊँ"),
+    "today": _words("today|indu|ivattu|ಇಂದು|ಇವತ್ತು|eeroju|ee roju|ఈరోజు|ఈ రోజు|aaj|आज"),
+}
+CLEAR = _words("clear|discount|offer|deal|sell off|khali|ಖಾಲಿ|kaali|ಡಿಸ್ಕೌಂಟ್|tagginchu|తగ్గించు|డిస్కౌంట్|"
+               "nikalo|निकालो|छूट|discount do")
+
+CATEGORY_WORDS = {
+    "shampoo": "shampoo|shampu|ಶಾಂಪೂ|షాంపూ|शैम्पू|शेम्पू",
+    "soap": "soap|sabun|saabun|ಸೋಪ್|సబ్బు|సోప్|साबुन",
+    "toothpaste": "toothpaste|paste|ಪೇಸ್ಟ್|పేస్ట్|पेस्ट|मंजन",
+    "cosmetics": "cream|powder|sunscreen|facewash|face wash|ಪೌಡರ್|పౌడర్|पाउडर|क्रीम|ಕ್ರೀಮ್|క్రీమ్",
+    "hair colour": "hair colour|hair color|dye|colour|ಡೈ|డై|मेहंदी",
+}
+
+
+def detect_lang(text: str) -> str:
+    """kn / te / hi from the script (or from Latin words), else en."""
+    if re.search(r"[ಀ-೿]", text):
+        return "kn"
+    if re.search(r"[ఀ-౿]", text):
+        return "te"
+    if re.search(r"[ऀ-ॿ]", text):
+        return "hi"
+    words = set(re.findall(r"[a-z]+", text.casefold()))
+    score = {
+        "kn": len(words & {"ondu", "eradu", "mooru", "bandide", "haudu", "illa", "ottu", "nooru", "hattu", "ippattu", "indu", "ivattu", "beku"}),
+        "te": len(words & {"oka", "okati", "rendu", "moodu", "vachayi", "avunu", "ledu", "motham", "vanda", "padi", "iravai", "eeroju", "kavali"}),
+        "hi": len(words & {"ek", "do", "teen", "aaye", "haan", "nahi", "kul", "sau", "das", "bees", "aaj", "wala", "chahiye"}),
+    }
+    best = max(score, key=score.get)
+    return best if score[best] else "en"
+
+
+# --- what Picoq says back --------------------------------------------------------------------------------------------
+SAY = {
+    "stock_in": {"en": "{qty} {name} at ₹{cost} each. Save?", "kn": "{qty} {name}, ₹{cost} ದರದಲ್ಲಿ. ಸೇವ್ ಮಾಡಲೇ?",
+                 "te": "{qty} {name}, ₹{cost} చొప్పున. సేవ్ చేయనా?", "hi": "{qty} {name}, ₹{cost} वाले. सेव करूँ?"},
+    "stock_in_nocost": {"en": "{qty} {name} in. Save?", "kn": "{qty} {name} ಬಂದಿದೆ. ಸೇವ್ ಮಾಡಲೇ?",
+                        "te": "{qty} {name} వచ్చాయి. సేవ్ చేయనా?", "hi": "{qty} {name} आए. सेव करूँ?"},
+    "sale": {"en": "Total ₹{total}. Save?", "kn": "ಒಟ್ಟು ₹{total}. ಸೇವ್ ಮಾಡಲೇ?", "te": "మొత్తం ₹{total}. సేవ్ చేయనా?",
+             "hi": "कुल ₹{total}. सेव करूँ?"},
+    "mismatch": {"en": "I make it ₹{calc}, you said ₹{said}. Which is right?",
+                 "kn": "ನನ್ನ ಲೆಕ್ಕ ₹{calc}, ನೀವು ₹{said} ಅಂದಿರಿ. ಯಾವುದು ಸರಿ?",
+                 "te": "నా లెక్క ₹{calc}, మీరు ₹{said} అన్నారు. ఏది సరైనది?",
+                 "hi": "मेरे हिसाब से ₹{calc}, आपने ₹{said} कहा. कौन सा सही है?"},
+    "saved": {"en": "Saved.", "kn": "ಸೇವ್ ಆಯಿತು.", "te": "సేవ్ అయింది.", "hi": "सेव हो गया."},
+    "again": {"en": "Didn't catch that. Say it again?", "kn": "ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮತ್ತೆ ಹೇಳಿ?",
+              "te": "సరిగ్గా వినబడలేదు. మళ్ళీ చెప్పండి?", "hi": "ठीक से सुनाई नहीं दिया. फिर से बोलिए?"},
+    "which": {"en": "Which {heard}?", "kn": "ಯಾವ {heard}?", "te": "ఏ {heard}?", "hi": "कौन सा {heard}?"},
+    "new": {"en": "I don't know \"{heard}\". Add it as a new product?", "kn": "\"{heard}\" ಗೊತ್ತಿಲ್ಲ. ಹೊಸ ಐಟಂ ಸೇರಿಸಲೇ?",
+            "te": "\"{heard}\" తెలియదు. కొత్త ఐటమ్ జోడించనా?", "hi": "\"{heard}\" नहीं पता. नया आइटम जोड़ूँ?"},
+    "undone": {"en": "Cancelled the last entry.", "kn": "ಕೊನೆಯ ಎಂಟ್ರಿ ರದ್ದು ಮಾಡಿದೆ.", "te": "చివరి ఎంట్రీ రద్దు చేశాను.",
+               "hi": "आखिरी एंट्री रद्द कर दी."},
+    "nothing_to_undo": {"en": "Nothing to cancel.", "kn": "ರದ್ದು ಮಾಡಲು ಏನೂ ಇಲ್ಲ.", "te": "రద్దు చేయడానికి ఏమీ లేదు.",
+                        "hi": "रद्द करने को कुछ नहीं है."},
+    "profit": {"en": "{top} made you the most this month: ₹{p} profit.", "kn": "ಈ ತಿಂಗಳು {top} ಹೆಚ್ಚು ಲಾಭ ಕೊಟ್ಟಿದೆ: ₹{p}.",
+               "te": "ఈ నెల {top} ఎక్కువ లాభం ఇచ్చింది: ₹{p}.", "hi": "इस महीने {top} से सबसे ज़्यादा मुनाफ़ा हुआ: ₹{p}."},
+    "profit_vs_fast": {"en": " {fast} sold more, but earned less.", "kn": " {fast} ಹೆಚ್ಚು ಮಾರಾಟವಾದರೂ ಲಾಭ ಕಡಿಮೆ.",
+                       "te": " {fast} ఎక్కువ అమ్ముడైనా లాభం తక్కువ.", "hi": " {fast} ज़्यादा बिका, पर मुनाफ़ा कम."},
+    "stuck": {"en": "{n} items haven't sold in 21 days. ₹{locked} is stuck in them.",
+              "kn": "{n} ಐಟಂಗಳು 21 ದಿನದಿಂದ ಮಾರಾಟವಾಗಿಲ್ಲ. ₹{locked} ಸಿಕ್ಕಿಹಾಕಿಕೊಂಡಿದೆ.",
+              "te": "{n} ఐటమ్స్ 21 రోజులుగా అమ్ముడవలేదు. ₹{locked} ఇరుక్కుపోయింది.",
+              "hi": "{n} आइटम 21 दिन से नहीं बिके. ₹{locked} फँसे हुए हैं."},
+    "stuck_none": {"en": "Nothing is stuck. Everything sold in the last 21 days.", "kn": "ಏನೂ ಸಿಕ್ಕಿಹಾಕಿಕೊಂಡಿಲ್ಲ.",
+                   "te": "ఏదీ ఇరుక్కుపోలేదు.", "hi": "कुछ भी फँसा नहीं है."},
+    "reorder": {"en": "Reorder {items}.", "kn": "{items} ಮತ್ತೆ ತರಿಸಿ.", "te": "{items} మళ్ళీ తెప్పించండి.",
+                "hi": "{items} फिर से मँगाइए."},
+    "reorder_none": {"en": "Nothing urgent to reorder.", "kn": "ಈಗ ತರಿಸುವ ಅಗತ್ಯ ಇಲ್ಲ.", "te": "ఇప్పుడు తెప్పించాల్సిన అవసరం లేదు.",
+                     "hi": "अभी कुछ मँगाने की ज़रूरत नहीं."},
+    "today": {"en": "Today: ₹{s} sales, ₹{p} profit, {b} bills.", "kn": "ಇಂದು: ₹{s} ಮಾರಾಟ, ₹{p} ಲಾಭ, {b} ಬಿಲ್.",
+              "te": "ఈరోజు: ₹{s} అమ్మకాలు, ₹{p} లాభం, {b} బిల్లులు.", "hi": "आज: ₹{s} बिक्री, ₹{p} मुनाफ़ा, {b} बिल."},
+    "clear": {"en": "{name} at ₹{price}, or with {fast} for ₹{bundle}. Publish the deal?",
+              "kn": "{name} ₹{price}ಕ್ಕೆ, ಅಥವಾ {fast} ಜೊತೆ ₹{bundle}. ಡೀಲ್ ಪ್ರಕಟಿಸಲೇ?",
+              "te": "{name} ₹{price}కి, లేదా {fast}తో ₹{bundle}. డీల్ ప్రచురించనా?",
+              "hi": "{name} ₹{price} में, या {fast} के साथ ₹{bundle}. डील पब्लिश करूँ?"},
+    "clear_none": {"en": "Nothing in that is stuck right now.", "kn": "ಅದರಲ್ಲಿ ಏನೂ ಸಿಕ್ಕಿಹಾಕಿಕೊಂಡಿಲ್ಲ.",
+                   "te": "అందులో ఏదీ ఇరుక్కుపోలేదు.", "hi": "उसमें अभी कुछ फँसा नहीं है."},
+    "published": {"en": "Deal published. Nearby buyers will see it.", "kn": "ಡೀಲ್ ಪ್ರಕಟವಾಯಿತು.", "te": "డీల్ ప్రచురించబడింది.",
+                  "hi": "डील पब्लिश हो गई."},
+    "learnt": {"en": "Learnt: \"{heard}\" = {name}.", "kn": "ಕಲಿತೆ: \"{heard}\" = {name}.", "te": "నేర్చుకున్నాను: \"{heard}\" = {name}.",
+               "hi": "सीख लिया: \"{heard}\" = {name}."},
+    "cancelled": {"en": "OK, not saved.", "kn": "ಸರಿ, ಸೇವ್ ಮಾಡಿಲ್ಲ.", "te": "సరే, సేవ్ చేయలేదు.", "hi": "ठीक है, सेव नहीं किया."},
+}
+
+
+def say(key: str, lang: str, **values) -> str:
+    template = SAY[key].get(lang) or SAY[key]["en"]
+    return template.format(**values)
+
+
+def rupees(paise_or_rupees: float) -> str:
+    """1640 -> '1,640' (Indian grouping)."""
+    n = round(paise_or_rupees)
+    s = str(abs(n))
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        head = re.sub(r"(\d)(?=(\d\d)+$)", r"\1,", head)
+        s = head + "," + tail
+    return ("-" if n < 0 else "") + s

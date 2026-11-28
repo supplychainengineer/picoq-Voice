@@ -1,0 +1,75 @@
+:root {
+  --bg: #f4f6f3; --card: #ffffff; --ink: #18211c; --muted: #5f6b64; --line: #dde3dc;
+  --brand: #0f5c46; --brand-ink: #ffffff; --accent: #c2410c; --ok: #0b7a5c; --warn: #b45309; --bad: #b42318;
+  --me: #d8f5c8; --grey: #8a948e;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", "Noto Sans Kannada", "Noto Sans Telugu", "Noto Sans Devanagari", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111513; --card: #1b211e; --ink: #e8eee9; --muted: #9aa69f; --line: #2c3530; --brand: #1f7a5e;
+    --me: #174a3a; --grey: #7c8781; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); display: flex; flex-direction: column; font-size: 16px; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.top { background: var(--brand); color: var(--brand-ink); padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px;
+  align-items: center; justify-content: space-between; }
+.brand { display: flex; gap: 10px; align-items: center; }
+.brand small { display: block; opacity: .8; font-size: 12px; }
+.logo { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; font-weight: 800; }
+.langs { display: flex; gap: 4px; }
+.langs button { background: transparent; color: var(--brand-ink); border: 1px solid rgba(255,255,255,.4); border-radius: 16px; padding: 4px 10px; font-size: 14px; }
+.langs button[aria-checked="true"] { background: var(--brand-ink); color: var(--brand); }
+.keys { font-size: 12px; color: var(--muted); padding: 4px 14px; background: var(--card); border-bottom: 1px solid var(--line); }
+.keys b { color: var(--ink); }
+
+.ask { display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; background: var(--card); border-bottom: 1px solid var(--line); }
+.ask button { white-space: nowrap; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 18px; padding: 7px 12px; font-size: 14px; }
+
+main { flex: 1; overflow-y: auto; padding: 12px 10px 20px; display: flex; flex-direction: column; gap: 10px; }
+.hello { text-align: center; color: var(--muted); padding: 14px 6px; }
+.hello h1 { color: var(--ink); font-size: 20px; margin: 4px 0; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+.examples button { border: 1px dashed var(--brand); background: var(--card); color: var(--ink); border-radius: 14px; padding: 6px 10px; font-size: 14px; }
+
+.msg { max-width: 92%; padding: 9px 12px; border-radius: 14px; line-height: 1.4; }
+.me { align-self: flex-end; background: var(--me); border-top-right-radius: 4px; }
+.me .grey { color: var(--grey); font-style: italic; }
+.bot { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-top-left-radius: 4px; width: 92%; }
+.reply { font-weight: 600; margin-bottom: 6px; }
+.lines { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.lines td, .lines th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.lines td.n, .lines th.n { text-align: right; }
+.lines th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.hint { font-size: 12px; color: var(--muted); display: block; }
+.total { display: flex; justify-content: space-between; font-weight: 700; padding: 8px 4px 2px; font-size: 17px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.acts button { flex: 1 1 auto; min-height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-weight: 600; padding: 8px 12px; }
+.acts button.go { background: var(--ok); color: #fff; border-color: var(--ok); }
+.acts button.pick { background: var(--card); border-color: var(--brand); }
+.state { margin-top: 8px; font-size: 14px; color: var(--ok); font-weight: 600; display: flex; gap: 10px; align-items: center; }
+.state button { border: 0; background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
+.warn { color: var(--warn); }
+.newform { display: grid; gap: 6px; margin-top: 8px; }
+.newform input { font: inherit; padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+
+.bar { background: var(--card); border-top: 1px solid var(--line); padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+.counter { grid-column: 1 / -1; font-size: 14px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.counter input { width: 18px; height: 18px; vertical-align: middle; }
+.typed { display: flex; gap: 6px; min-width: 0; }
+.typed input { flex: 1; min-width: 0; font: inherit; padding: 11px 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.cam, .send { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; font-size: 18px; cursor: pointer; flex: none; }
+.mic { width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--brand); color: #fff; display: grid; place-items: center;
+  align-content: center; gap: 0; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.mic span { font-size: 28px; line-height: 1; }
+.mic small { font-size: 10px; }
+.mic.on { background: var(--accent); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { transform: scale(1.06); } }
+.toast { position: fixed; left: 50%; bottom: 130px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px;
+  border-radius: 20px; font-size: 14px; max-width: 90%; text-align: center; z-index: 5; }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+@media (min-width: 720px) { body { max-width: 720px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); } }

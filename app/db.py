@@ -1,0 +1,133 @@
+"""The shop's book: products (with the names people actually say), stock moves, sales, deals.
+
+A fresh database is filled with a sample kirana store and 60 days of made-up sales, so the questions ("what made me
+the most money?", "what's stuck?") have answers on first run. Prices are invented for the demo.
+"""
+import os
+import random
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS products(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, category TEXT NOT NULL, cost REAL NOT NULL, price REAL NOT NULL,
+  mrp REAL, stock REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS aliases(
+  id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id), alias TEXT NOT NULL,
+  learnt INTEGER NOT NULL DEFAULT 0, UNIQUE(product_id, alias));
+CREATE TABLE IF NOT EXISTS entries(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('sale','stock_in')), at TEXT NOT NULL,
+  payment TEXT NOT NULL DEFAULT '', total REAL NOT NULL DEFAULT 0, heard TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'voice', undone INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS lines(
+  id INTEGER PRIMARY KEY, entry_id INTEGER NOT NULL REFERENCES entries(id), product_id INTEGER NOT NULL REFERENCES products(id),
+  qty REAL NOT NULL, unit_price REAL NOT NULL, unit_cost REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS deals(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, price REAL NOT NULL, product_ids TEXT NOT NULL, created_at TEXT NOT NULL);
+"""
+
+# name, category, cost, price, MRP, stock, sold per day (0 = stuck), aliases (English letters, Kannada, Telugu, Hindi)
+SAMPLE = [
+    ("Colgate Charcoal 240g", "toothpaste", 160, 220, 260, 112, 1.2, "colgate|colget|kolgate|paste|ಕೋಲ್ಗೇಟ್|కోల్గేట్|कोलगेट"),
+    ("Colgate Strong Teeth 100g", "toothpaste", 52, 58, 62, 80, 3.0, "colgate strong|colgate small|small colgate|chinna colgate"),
+    ("Lux Soap 75g", "soap", 30, 35, 38, 125, 6.0, "lux|lux soap|laks|ಲಕ್ಸ್|లక్స్|लक्स"),
+    ("Dove Soap 75g", "soap", 55, 65, 70, 40, 1.5, "dove|dove soap|ಡವ್|డవ్|डव"),
+    ("Medimix Soap 125g", "soap", 38, 45, 48, 60, 2.0, "medimix|medimiks|ಮೆಡಿಮಿಕ್ಸ್|మెడిమిక్స్|मेडिमिक्स"),
+    ("Pantene Shampoo 1L", "shampoo", 700, 870, 1431, 45, 0.35, "pantene|panteen|ಪ್ಯಾಂಟೀನ್|పాంటీన్|पैंटीन"),
+    ("Clinic Plus Shampoo 355ml", "shampoo", 210, 250, 340, 86, 0.9, "clinic plus|clinic|ಕ್ಲಿನಿಕ್ ಪ್ಲಸ್|క్లినిక్ ప్లస్|क्लिनिक प्लस"),
+    ("Head & Shoulders 340ml", "shampoo", 380, 470, 560, 16, 0, "head and shoulders|head shoulders|h&s|ಹೆಡ್ ಅಂಡ್ ಶೋಲ್ಡರ್ಸ್|హెడ్ అండ్ షోల్డర్స్"),
+    ("Himalaya Neem Face Wash 150ml", "cosmetics", 140, 180, 279, 105, 0.6, "himalaya|face wash|facewash|neem face wash|ಹಿಮಾಲಯ|హిమాలయ|हिमालय"),
+    ("Pond's Powder 400g", "cosmetics", 160, 230, 415, 60, 0, "ponds|pond's|powder|ಪಾಂಡ್ಸ್|పాండ్స్|पॉन्ड्स"),
+    ("Tata Salt 1kg", "grocery", 24, 28, 28, 90, 9.0, "salt|tata salt|uppu|ಉಪ್ಪು|ఉప్పు|namak|नमक"),
+    ("Aashirvaad Atta 5kg", "grocery", 240, 265, 290, 30, 1.2, "atta|aashirvaad|godhi hittu|ಹಿಟ್ಟು|आटा|గోధుమ పిండి"),
+    ("Fortune Sunflower Oil 1L", "grocery", 140, 150, 175, 70, 5.0, "oil|sunflower oil|fortune|enne|ಎಣ್ಣೆ|నూనె|तेल"),
+    ("Toor Dal 1kg", "grocery", 140, 160, 170, 50, 2.5, "toor dal|dal|togari bele|ಬೇಳೆ|ತೊಗರಿ ಬೇಳೆ|kandi pappu|కంది పప్పు|अरहर|दाल"),
+    ("Sugar 1kg", "grocery", 42, 46, 46, 80, 6.0, "sugar|sakkare|ಸಕ್ಕರೆ|chakkera|చక్కెర|cheeni|चीनी"),
+    ("Nandini Milk 500ml", "dairy", 26, 27, 27, 60, 30.0, "milk|haalu|ಹಾಲು|nandini|ನಂದಿನಿ|paalu|పాలు|doodh|दूध"),
+    ("Nandini Curd 500g", "dairy", 28, 32, 32, 30, 8.0, "curd|mosaru|ಮೊಸರು|perugu|పెరుగు|dahi|दही"),
+    ("Maggi 70g", "snacks", 12, 14, 14, 150, 12.0, "maggi|ಮ್ಯಾಗಿ|మ్యాగీ|मैगी"),
+    ("Parle-G 100g", "snacks", 8, 10, 10, 200, 15.0, "parle|parle g|biscuit|ಬಿಸ್ಕತ್|బిస్కెట్|बिस्कुट"),
+    ("Good Day 100g", "snacks", 25, 30, 30, 60, 3.0, "good day|goodday|ಗುಡ್ ಡೇ|గుడ్ డే|गुड डे"),
+    ("Red Label Tea 250g", "beverages", 125, 145, 160, 40, 1.5, "tea|red label|chai|ಟೀ|టీ|चाय|chaha pudi"),
+    ("Bru Coffee 100g", "beverages", 260, 310, 330, 25, 0.5, "bru|coffee|ಕಾಫಿ|కాఫీ|कॉफी|ब्रू"),
+    ("Surf Excel 1kg", "household", 120, 140, 150, 35, 1.5, "surf|surf excel|ಸರ್ಫ್|సర్ఫ్|सर्फ"),
+    ("Vim Bar 200g", "household", 18, 20, 20, 70, 3.0, "vim|vim bar|ವಿಮ್|విమ్|विम"),
+    ("Coca Cola 750ml", "beverages", 32, 40, 40, 48, 2.5, "coke|coca cola|cola|ಕೋಕ್|కోక్|कोक"),
+    ("Lay's 52g", "snacks", 16, 20, 20, 90, 6.0, "lays|lay's|chips|ಚಿಪ್ಸ್|చిప్స్|चिप्स"),
+    ("Lotus Sunscreen 100g", "cosmetics", 220, 350, 555, 33, 0, "lotus|sunscreen|ಸನ್‌ಸ್ಕ್ರೀನ್|సన్‌స్క్రీన్|सनस्क्रीन"),
+    ("Garnier Hair Colour", "hair colour", 80, 110, 219, 72, 0, "garnier|hair colour|hair color|ಗಾರ್ನಿಯರ್|గార్నియర్|गार्नियर"),
+    ("Dettol 250ml", "household", 95, 120, 130, 30, 0.8, "dettol|ಡೆಟಾಲ್|డెటాల్|डेटॉल"),
+    ("Rin Bar 250g", "household", 18, 22, 22, 60, 2.5, "rin|rin bar|ರಿನ್|రిన్|रिन"),
+]
+
+
+def path() -> str:
+    return os.environ.get("PICOQ_DB", "data/picoq.db")
+
+
+def now() -> datetime:
+    return datetime.now(IST)
+
+
+@contextmanager
+def connect():
+    p = path()
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    con = sqlite3.connect(p)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def init(seed: bool = True) -> None:
+    with connect() as con:
+        con.executescript(SCHEMA)
+        if seed and not con.execute("SELECT 1 FROM products LIMIT 1").fetchone():
+            fill_sample(con)
+
+
+def fill_sample(con, days: int = 60) -> None:
+    """The sample shop and its last 60 days of sales (same every time: fixed random seed)."""
+    rnd = random.Random(42)
+    rates = {}
+    for name, cat, cost, price, mrp, stock, per_day, aliases in SAMPLE:
+        pid = con.execute("INSERT INTO products(name,category,cost,price,mrp,stock) VALUES(?,?,?,?,?,?)",
+                          (name, cat, cost, price, mrp, stock)).lastrowid
+        words = {name.casefold(), *[a.strip().casefold() for a in aliases.split("|") if a.strip()]}
+        con.executemany("INSERT OR IGNORE INTO aliases(product_id,alias) VALUES(?,?)", [(pid, a) for a in words])
+        rates[pid] = (per_day, price, cost)
+    start = now() - timedelta(days=days)
+    for d in range(days):
+        day = start + timedelta(days=d)
+        for _ in range(rnd.randint(18, 30)):   # bills that day
+            picks = rnd.sample(list(rates), k=rnd.randint(1, 4))
+            lines = []
+            for pid in picks:
+                per_day, price, cost = rates[pid]
+                if per_day == 0 and d >= days - 30:   # stuck: nothing sold in the last month
+                    continue
+                if rnd.random() < min(1.0, (per_day or 0.15) / 6):
+                    lines.append((pid, max(1, round(rnd.random() * per_day / 3)) if per_day > 6 else 1, price, cost))
+            if not lines:
+                continue
+            at = (day.replace(hour=rnd.randint(8, 20), minute=rnd.randint(0, 59))).isoformat()
+            total = sum(q * p for _, q, p, _ in lines)
+            eid = con.execute("INSERT INTO entries(kind,at,payment,total,source) VALUES('sale',?,?,?,'sample')",
+                              (at, rnd.choice(["UPI", "UPI", "cash"]), total)).lastrowid
+            con.executemany("INSERT INTO lines(entry_id,product_id,qty,unit_price,unit_cost) VALUES(?,?,?,?,?)",
+                            [(eid, pid, q, p, c) for pid, q, p, c in lines])
+
+
+def products(con) -> list[dict]:
+    return [dict(r) for r in con.execute("SELECT * FROM products ORDER BY name")]
+
+
+def aliases(con) -> list[tuple[int, str]]:
+    return [(r["product_id"], r["alias"]) for r in con.execute("SELECT product_id, alias FROM aliases")]

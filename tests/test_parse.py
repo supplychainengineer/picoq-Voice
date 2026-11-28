@@ -1,0 +1,107 @@
+import os
+import tempfile
+import unittest
+
+os.environ["PICOQ_DB"] = tempfile.mkdtemp() + "/t.db"
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import db, lang, parse  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+class Numbers(unittest.TestCase):
+    def test_spoken_numbers_in_three_languages(self):
+        for words, value in [("eradu", 2), ("ರೆಂಡು", None), ("రెండు", 2), ("दो", 2), ("ippattu", 20), ("iravai", 20), ("bees", 20)]:
+            self.assertEqual(lang.number(words), value, words)
+        self.assertEqual(lang.combine([100, 90]), 190)          # nooru tombattu / vanda tombhai
+        self.assertEqual(lang.combine([2, 100]), 200)           # eradu nooru
+        self.assertEqual(lang.combine([1.5, 100]), 150)         # dedh sau
+
+    def test_language_from_script_or_words(self):
+        self.assertEqual(lang.detect_lang("ಎರಡು ಕೋಲ್ಗೇಟ್"), "kn")
+        self.assertEqual(lang.detect_lang("రెండు కోల్గేట్"), "te")
+        self.assertEqual(lang.detect_lang("दो कोलगेट"), "hi")
+        self.assertEqual(lang.detect_lang("rendu colgate oka lux"), "te")
+
+
+class Understanding(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(app)
+
+    def ask(self, text, code=""):
+        r = self.client.post("/api/understand", json={"text": text, "lang": code})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def test_sale_in_kannada_letters_with_total_and_upi(self):
+        out = self.ask("eradu Colgate ondu Lux 475 UPI")
+        self.assertEqual(out["intent"], "sale")
+        self.assertEqual([(l["name"], l["qty"]) for l in out["lines"]], [("Colgate Charcoal 240g", 2), ("Lux Soap 75g", 1)])
+        self.assertEqual((out["payment"], out["total"], out["said_total"]), ("UPI", 475, 475))
+        self.assertNotIn("mismatch", out)
+
+    def test_total_that_does_not_add_up_is_questioned(self):
+        out = self.ask("do Colgate ek Lux total 455 cash")
+        self.assertEqual(out["lang"], "hi")
+        self.assertEqual(out["mismatch"], {"calc": 475, "said": 455})
+        self.assertIn("₹475", out["reply"])
+
+    def test_native_script_sale(self):
+        out = self.ask("రెండు కోల్గేట్, ఒక లక్స్")
+        self.assertEqual(out["lang"], "te")
+        self.assertEqual([l["qty"] for l in out["lines"]], [2, 1])
+        self.assertTrue(all(l["status"] == "matched" for l in out["lines"]))
+
+    def test_stock_in_three_ways(self):
+        for text in ("Received 20 Colgate at 82 each", "Colgate ippattu bandide, 82 rupees", "Bees Colgate aaye, 82 wala"):
+            out = self.ask(text)
+            self.assertEqual(out["intent"], "stock_in", text)
+            l = out["lines"][0]
+            self.assertEqual((l["name"], l["qty"], l["unit_cost"]), ("Colgate Charcoal 240g", 20, 82), text)
+
+    def test_misheard_word_matched_unclear_and_unknown(self):
+        self.assertEqual(self.ask("2 colget")["lines"][0]["status"], "matched")
+        unknown = self.ask("3 zebracorn")["lines"][0]
+        self.assertEqual(unknown["status"], "unknown")
+
+    def test_questions(self):
+        profit = self.ask("What made me the most money this month?")
+        self.assertEqual(profit["intent"], "ask_profit")
+        self.assertTrue(profit["table"])
+        stuck = self.ask("ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ")
+        self.assertEqual(stuck["intent"], "ask_stuck")
+        self.assertIn("Head & Shoulders 340ml", [r["name"] for r in stuck["table"]])
+        self.assertEqual(self.ask("what should I reorder")["intent"], "ask_reorder")
+        self.assertEqual(self.ask("aaj kitna becha")["intent"], "ask_today")
+
+    def test_save_undo_and_learn(self):
+        out = self.ask("2 Lux 70 cash")
+        before = self.client.get("/api/products").json()["products"]
+        lux = next(p for p in before if p["name"] == "Lux Soap 75g")
+        saved = self.client.post("/api/save", json={"kind": "sale", "payment": "cash", "lines": [
+            {"product_id": l["product_id"], "qty": l["qty"]} for l in out["lines"]]}).json()
+        self.assertEqual(saved["stock"]["Lux Soap 75g"], lux["stock"] - 2)
+        self.client.post("/api/undo", json={"entry_id": saved["entry_id"]})
+        after = next(p for p in self.client.get("/api/products").json()["products"] if p["name"] == "Lux Soap 75g")
+        self.assertEqual(after["stock"], lux["stock"])
+        self.client.post("/api/learn", json={"heard": "loxu", "product_id": lux["id"]})
+        self.assertEqual(self.ask("2 loxu")["lines"][0]["name"], "Lux Soap 75g")
+
+    def test_clear_stuck_shampoo_keeps_margin(self):
+        out = self.ask("Clear the shampoos")
+        self.assertEqual(out["intent"], "clear")
+        d = out["deal"]
+        self.assertEqual(d["name"], "Head & Shoulders 340ml")
+        self.assertGreaterEqual(d["price"], 380 * 1.05)
+
+    def test_keys_not_set(self):
+        r = self.client.post("/api/tts", json={"text": "hi", "lang": "en"})
+        self.assertEqual(r.json()["error"], "key_not_set")
+        self.assertEqual(self.client.get("/api/status").json()["keys"]["sarvam"], False)
+
+
+if __name__ == "__main__":
+    unittest.main()
