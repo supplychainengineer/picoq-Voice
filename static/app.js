@@ -80,22 +80,47 @@ function bot(html) {
 }
 
 // --- speaking back ---------------------------------------------------------------------------------------------------
-async function speak(text, lang) {
+// The browser's voices load a moment after the page: keep the list fresh.
+let voices = [];
+const loadVoices = () => { try { voices = window.speechSynthesis?.getVoices() || []; } catch { voices = []; } };
+loadVoices();
+window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoices);
+const voiceFor = (code) => {
+  const want = BCP[code] || "en-IN", short = want.split("-")[0];
+  return voices.find((v) => v.lang === want) || voices.find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(short + "-"))
+    || voices.find((v) => v.lang.toLowerCase() === short);
+};
+let toldNoVoice = {};
+let currentUtterance = null;   // kept so Chrome doesn't drop it half-way
+
+async function speak(text, lang, textEn = "") {
   if (!text) return;
   if (keys.sarvam) {
     try {
       const { audio } = await api("/api/tts", { text, lang });
-      if (audio) { const a = new Audio("data:audio/wav;base64," + audio); speakingNow(true); a.onended = () => speakingNow(false); return await a.play(); }
+      if (audio) { const a = new Audio("data:audio/wav;base64," + audio); speakingNow(true); a.onended = a.onerror = () => speakingNow(false); return await a.play(); }
     } catch (e) { /* fall back to the browser's voice */ }
   }
   if (!("speechSynthesis" in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = BCP[lang] || "en-IN";
-  const voice = speechSynthesis.getVoices().find((v) => v.lang === u.lang);
+  if (!voices.length) loadVoices();
+  let say = text, code = lang || "en", voice = voiceFor(code);
+  if (!voice && code !== "en") {
+    // no Kannada / Telugu voice in this browser: say it in English rather than stay silent
+    if (!toldNoVoice[code]) {
+      toldNoVoice[code] = true;
+      toast(`This browser has no ${{ kn: "Kannada", te: "Telugu", hi: "Hindi" }[code] || "voice for that language"} voice, so Picoq speaks in English. Add SARVAM_API_KEY for ${{ kn: "Kannada", te: "Telugu", hi: "Hindi" }[code] || "that language"} speech.`);
+    }
+    if (!textEn) return;
+    say = textEn; code = "en"; voice = voiceFor("en");
+  }
+  const u = new SpeechSynthesisUtterance(say);
+  u.lang = voice?.lang || BCP[code] || "en-IN";
   if (voice) u.voice = voice;
   u.onstart = () => speakingNow(true);
-  u.onend = u.onerror = () => speakingNow(false);
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  u.onend = u.onerror = () => { speakingNow(false); currentUtterance = null; };
+  currentUtterance = u;
+  speechSynthesis.cancel();
+  setTimeout(() => speechSynthesis.speak(u), 120);   // Chrome can swallow speech started right after cancel()
 }
 
 // --- what was heard -> a card ----------------------------------------------------------------------------------------
@@ -108,7 +133,7 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
     try {
       const out = await api("/api/understand", { text: "", lang: code });
       bot(`<div class="reply">${esc(out.reply)}</div><span class="hint">Try again or type your entry.</span>`);
-      return speak(out.reply, code);
+      return speak(out.reply, code, out.reply_en);
     } catch {
       return bot('<div class="reply warn">I couldn’t make that out. Try again when you’re connected.</div>');
     }
@@ -135,7 +160,7 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   if (out.intent === "clear") return dealCard(out);
   if (out.intent === "undo" && out.undone) refreshDashboard();
   bot(`<div class="reply">${esc(out.reply || "")}</div>`);
-  speak(out.reply, out.lang);
+  speak(out.reply, out.lang, out.reply_en);
 }
 
 function entryCard(out) {
@@ -214,7 +239,7 @@ function entryCard(out) {
       el.querySelector("[data-total-display]").textContent = rs(res.total);
       const stock = Object.entries(res.stock).map(([n, s]) => `${n}: ${s}`).join(" · ");
       box.innerHTML = `${esc(res.reply)} <button data-undo>Undo (${UNDO_SECONDS})</button><span class="hint">Stock now ${esc(stock)}</span>`;
-      speak(res.reply, out.lang);
+      speak(res.reply, out.lang, res.reply_en);
       undoTimer(box, res.entry_id, out.lang);
       refreshDashboard();
     } catch (e) {
@@ -291,7 +316,7 @@ function entryCard(out) {
   });
   render();
   pending = confirmation;
-  speak(out.reply, out.lang);
+  speak(out.reply, out.lang, out.reply_en);
 }
 
 function undoTimer(box, entryId, code) {
@@ -309,7 +334,7 @@ function undoTimer(box, entryId, code) {
       clearInterval(tick);
       box.textContent = r.reply;
       refreshDashboard();
-      speak(r.reply, code);
+      speak(r.reply, code, r.reply_en);
     } catch (e) {
       toast(`Couldn’t undo: ${e.message}`);
       btn.disabled = false;
@@ -325,12 +350,12 @@ function tableCard(out) {
   const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}">${money.has(c) ? rs(r[c]) : esc(r[c])}</td>`).join("")}</tr>`).join("");
   bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
     ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}`);
-  speak(out.reply, out.lang);
+  speak(out.reply, out.lang, out.reply_en);
 }
 
 function dealCard(out) {
   const d = out.deal;
-  if (!d) { bot(`<div class="reply">${esc(out.reply)}</div>`); return speak(out.reply, out.lang); }
+  if (!d) { bot(`<div class="reply">${esc(out.reply)}</div>`); return speak(out.reply, out.lang, out.reply_en); }
   const el = bot(`<div class="reply">${esc(out.reply)}</div>
     <div class="table-wrap"><table class="lines"><tr><th>Deal</th><th class="n">Was</th><th class="n">Now</th></tr>
     <tr><td>${esc(d.name)}<span class="hint">keeps ${d.margin}% margin</span></td><td class="n">${rs(d.was)}</td><td class="n"><b>${rs(d.price)}</b></td></tr>
@@ -355,7 +380,7 @@ function dealCard(out) {
       const r = await api("/api/deals", body);
       close();
       box.textContent = r.reply;
-      speak(r.reply, out.lang);
+      speak(r.reply, out.lang, r.reply_en);
     } catch (e) {
       box.innerHTML = `<span class="warn">Couldn’t publish: ${esc(e.message)}</span>`;
       buttons.forEach((button) => { button.disabled = false; });
@@ -373,7 +398,7 @@ function dealCard(out) {
   el.querySelector("[data-cancel]").onclick = cancel;
   const confirmation = { yes: () => publish(false), no: cancel };
   pending = confirmation;
-  speak(out.reply, out.lang);
+  speak(out.reply, out.lang, out.reply_en);
 }
 
 // --- offline queue ---------------------------------------------------------------------------------------------------

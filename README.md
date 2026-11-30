@@ -30,7 +30,7 @@ Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by d
 | `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap. |
 | `cancel the last one` / `hindakke` / `venakki` / `wapas` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
 
-Every reply is shown and **spoken** in the language used.
+Every reply is shown and **spoken** in the language used. Browsers usually have English and Hindi voices but no Kannada or Telugu voice: without `SARVAM_API_KEY`, those replies are spoken in English (and shown in Kannada or Telugu). With the key, Sarvam speaks them in Kannada and Telugu.
 
 **Listen at counter**: keeps the mic on at the counter and turns only sale phrases into cards to confirm. Nothing
 else that is said is kept.
@@ -55,7 +55,7 @@ else that is said is kept.
 
 ## Environment variables (all optional)
 
-Copy `.env.example` to `.env` to switch these on. Without them the app runs fully and the features that need a key say "key not set".
+Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and by the app itself when run with `python -m uvicorn app.main:app --port 3000`). Without them the app runs fully and the features that need a key say "key not set".
 
 | Variable | What it adds | Without it |
 |---|---|---|

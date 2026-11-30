@@ -79,6 +79,14 @@ class Understanding(unittest.TestCase):
         self.assertEqual((other["intent"], other["lang"]), ("chat_other", "hi"))
         self.assertEqual(self.ask("2 zebracorn")["lines"][0]["status"], "unknown")   # with a number: offer a new product
 
+    def test_every_reply_also_in_english(self):
+        # for browsers with no Kannada or Telugu voice, the same reply in English is spoken
+        kn = self.ask("ಎರಡು ಕೋಲ್ಗೇಟ್ ಒಂದು ಲಕ್ಸ್", "kn")
+        self.assertIn("ಒಟ್ಟು", kn["reply"])
+        self.assertEqual(kn["reply_en"], "Total ₹475. Save?")
+        self.assertTrue(self.ask("ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ", "kn")["reply_en"].endswith("is stuck in them."))
+        self.assertEqual(self.ask("hello")["reply_en"], self.ask("hello")["reply"])
+
     def test_native_script_sale(self):
         out = self.ask("రెండు కోల్గేట్, ఒక లక్స్")
         self.assertEqual(out["lang"], "te")

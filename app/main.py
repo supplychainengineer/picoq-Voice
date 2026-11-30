@@ -10,6 +10,24 @@ from pydantic import BaseModel, Field
 
 from . import db, insights, keys, lang, parse
 
+
+def _load_env_file(path: Path) -> None:
+    """KEY=value lines from .env, for `python -m uvicorn` runs. Variables already set win."""
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if k and v and not v.startswith("your-") and k not in os.environ:
+                os.environ[k] = v
+    except FileNotFoundError:
+        pass
+
+
+_load_env_file(Path(__file__).resolve().parent.parent / ".env")
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Picoq voice")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -60,7 +78,7 @@ def _understand(con, text: str, code: str) -> dict:
 def understand(h: Heard):
     if len(h.text.strip()) < 2:
         code = h.lang if h.lang in lang.SAY["again"] else "en"
-        return {"intent": "unclear", "lang": code, "reply": lang.say("again", code), "heard": h.text}
+        return {"intent": "unclear", "lang": code, "reply": lang.say("again", code), "reply_en": lang.say("again", "en"), "heard": h.text}
     with db.connect() as con:
         out = _understand(con, h.text, h.lang)
         code = out["lang"]
@@ -77,7 +95,23 @@ def understand(h: Heard):
             out.update(insights.clear(con, code, parse.category_of(h.text)))
         elif kind == "undo":
             out.update(_undo(con, None, code))
+        out["reply_en"] = _english(con, h.text, out)
         return out
+
+
+def _english(con, text: str, out: dict) -> str:
+    """The same reply in English (nothing is saved): spoken when the browser has no voice for the language."""
+    if out.get("lang") == "en" or not out.get("reply"):
+        return out.get("reply", "")
+    kind = out["intent"]
+    if kind == "undo":
+        return lang.say("undone" if out.get("undone") else "nothing_to_undo", "en")
+    en = _understand(con, text, "en")
+    if kind.startswith("ask_"):
+        en.update(getattr(insights, kind[4:])(con, "en"))
+    elif kind == "clear":
+        en.update(insights.clear(con, "en", parse.category_of(text)))
+    return en.get("reply", "")
 
 
 def _ask_ai(con, text: str, code: str) -> dict | None:
@@ -145,19 +179,19 @@ def save(e: Entry):
                 avg = (p["stock"] * p["cost"] + q * cost) / (p["stock"] + q) if p["stock"] + q > 0 else cost
                 con.execute("UPDATE products SET stock=stock+?, cost=? WHERE id=?", (q, round(avg, 2), p["id"]))
             stock[p["name"]] = con.execute("SELECT stock FROM products WHERE id=?", (p["id"],)).fetchone()[0]
-        return {"entry_id": eid, "stock": stock, "total": total, "reply": lang.say("saved", e.lang)}
+        return {"entry_id": eid, "stock": stock, "total": total, "reply": lang.say("saved", e.lang), "reply_en": lang.say("saved", "en")}
 
 
 def _undo(con, entry_id: int | None, code: str) -> dict:
     row = (con.execute("SELECT * FROM entries WHERE id=? AND undone=0", (entry_id,)).fetchone() if entry_id else
            con.execute("SELECT * FROM entries WHERE undone=0 AND source!='sample' ORDER BY id DESC LIMIT 1").fetchone())
     if not row:
-        return {"reply": lang.say("nothing_to_undo", code), "undone": None}
+        return {"reply": lang.say("nothing_to_undo", code), "reply_en": lang.say("nothing_to_undo", "en"), "undone": None}
     for l in con.execute("SELECT * FROM lines WHERE entry_id=?", (row["id"],)).fetchall():
         sign = 1 if row["kind"] == "sale" else -1
         con.execute("UPDATE products SET stock=MAX(0, stock+?) WHERE id=?", (sign * l["qty"], l["product_id"]))
     con.execute("UPDATE entries SET undone=1 WHERE id=?", (row["id"],))
-    return {"reply": lang.say("undone", code), "undone": row["id"]}
+    return {"reply": lang.say("undone", code), "reply_en": lang.say("undone", "en"), "undone": row["id"]}
 
 
 class Undo(BaseModel):
@@ -229,7 +263,7 @@ class Deal(BaseModel):
 def publish(d: Deal):
     with db.connect() as con:
         deal = insights.publish(con, d.title, d.price, d.product_ids)
-    return {**deal, "reply": lang.say("published", d.lang)}
+    return {**deal, "reply": lang.say("published", d.lang), "reply_en": lang.say("published", "en")}
 
 
 @app.get("/api/deals")
