@@ -87,7 +87,7 @@ AT = _words("at|@|each|rate|ge|ಗೆ|ki|ka|के|की|ku|కు|wala|wale|�
 YES = _words("yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
 NO = _words("no|nope|illa|ಇಲ್ಲ|ledu|లేదు|vaddu|వద్దు|nahi|nahin|नहीं|बेकार")
 UNDO = _words("undo|cancel|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
-FILLER = _words("rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
+FILLER = _words("hi|hello|hey|namaste|namaskara|namaskaram|ನಮಸ್ಕಾರ|నమస్కారం|नमस्ते|thanks|please|","rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
                 "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
                 "pack|packet|packets|kg|g|gm|grams|ml|l|litre|liter|each|to|is|was|it|please|madam|sir|anna|akka|"
                 "bhaiya|ಅಣ್ಣ|అన్న|भैया|kodi|ಕೊಡಿ|ivvandi|ఇవ్వండి|dijiye|दीजिए|beku|ಬೇಕು|kavali|కావాలి|chahiye|चाहिए")
@@ -101,6 +101,22 @@ ASK = {
                       "mangana|mangao|मँगाना|मंगाना|मँगाऊँ"),
     "today": _words("today|indu|ivattu|ಇಂದು|ಇವತ್ತು|eeroju|ee roju|ఈరోజు|ఈ రోజు|aaj|आज"),
 }
+# small talk: answered warmly, then back to the shop
+CHAT = {
+    "chat_how": _words("how are you|how r u|how are u|hegiddira|hegiddiri|ಹೇಗಿದ್ದೀರಾ|ಹೇಗಿದ್ದೀರಿ|ಹೇಗಿದ್ದೀಯಾ|chennagiddira|ಚೆನ್ನಾಗಿದ್ದೀರಾ|"
+                       "ela unnaru|ela unnav|ఎలా ఉన్నారు|ఎలా ఉన్నావు|bagunnara|బాగున్నారా|kaise ho|kaise hain|kaisa hai|कैसे हो|कैसे हैं|"
+                       "क्या हाल है|kya haal hai"),
+    "chat_thanks": _words("thanks|thank you|thank u|thankyou|thx|dhanyavaad|dhanyavada|dhanyavadagalu|ಧನ್ಯವಾದ|ಧನ್ಯವಾದಗಳು|"
+                          "dhanyavadalu|ధన్యవాదాలు|ధన్యవాదం|धन्यवाद|shukriya|शुक्रिया|thanks a lot|super|nice|great|ಸೂಪರ್|సూపర్|बढ़िया"),
+    "chat_bye": _words("bye|goodbye|good bye|see you|tata|good night|hogi barthini|barthini|ಬರ್ತೀನಿ|ಹೋಗಿ ಬರ್ತೀನಿ|ಶುಭ ರಾತ್ರಿ|"
+                       "vellosta|వెళ్ళొస్తా|వెళ్తాను|శుభరాత్రి|phir milenge|फिर मिलेंगे|alvida|अलविदा|शुभ रात्रि"),
+    "chat_help": _words("help|what can you do|what do you do|who are you|sahaya|ಸಹಾಯ|ನೀವು ಯಾರು|ಏನು ಮಾಡ್ತೀರಾ|sahayam|సహాయం|"
+                        "మీరు ఎవరు|madad|मदद|आप कौन हो|आप क्या करते हो|tum kaun ho"),
+    "chat_greet": _words("hi|hii|hello|hey|namaste|namaskara|namaskar|namaskaram|ನಮಸ್ಕಾರ|ನಮಸ್ತೆ|నమస్కారం|నమస్తే|నమస్కారాలు|"
+                         "नमस्ते|नमस्कार|good morning|good evening|good afternoon|shubhodaya|suprabhata|ಶುಭೋದಯ|ಸುಪ್ರಭಾತ|"
+                         "శుభోదయం|సుప్రభాతం|सुप्रभात|ram ram|राम राम|salaam|सलाम"),
+}
+
 CLEAR = _words("clear|discount|offer|deal|sell off|khali|ಖಾಲಿ|kaali|ಡಿಸ್ಕೌಂಟ್|tagginchu|తగ్గించు|డిస్కౌంట్|"
                "nikalo|निकालो|छूट|discount do")
 
@@ -123,12 +139,14 @@ def detect_lang(text: str) -> str:
         return "hi"
     words = set(re.findall(r"[a-z]+", text.casefold()))
     score = {
-        "kn": len(words & {"ondu", "eradu", "mooru", "bandide", "haudu", "illa", "ottu", "nooru", "hattu", "ippattu", "indu", "ivattu", "beku"}),
-        "te": len(words & {"oka", "okati", "rendu", "moodu", "vachayi", "avunu", "ledu", "motham", "vanda", "padi", "iravai", "eeroju", "kavali"}),
-        "hi": len(words & {"ek", "do", "teen", "aaye", "haan", "nahi", "kul", "sau", "das", "bees", "aaj", "wala", "chahiye"}),
+        "kn": len(words & {"namaskara", "hegiddira", "chennagiddira", "dhanyavadagalu", "barthini", "ondu", "eradu", "mooru", "bandide", "haudu", "illa", "ottu", "nooru", "hattu", "ippattu", "indu", "ivattu", "beku"}),
+        "te": len(words & {"namaskaram", "unnaru", "bagunnara", "dhanyavadalu", "vellosta", "oka", "okati", "rendu", "moodu", "vachayi", "avunu", "ledu", "motham", "vanda", "padi", "iravai", "eeroju", "kavali"}),
+        "hi": len(words & {"kya", "hai", "raha", "kaise", "shukriya", "milenge", "dhanyavaad", "ek", "do", "teen", "aaye", "haan", "nahi", "kul", "sau", "das", "bees", "aaj", "wala", "chahiye"}),
     }
+    english = len(words & {"what", "can", "you", "how", "are", "thank", "thanks", "the", "is", "made", "most", "money", "should",
+                           "received", "each", "at", "bye", "hello", "help", "me", "my", "today", "much", "did", "sell", "stuck"})
     best = max(score, key=score.get)
-    return best if score[best] else "en"
+    return best if score[best] > english else "en"
 
 
 # --- what Picoq says back --------------------------------------------------------------------------------------------
@@ -179,6 +197,26 @@ SAY = {
                   "hi": "डील पब्लिश हो गई."},
     "learnt": {"en": "Learnt: \"{heard}\" = {name}.", "kn": "ಕಲಿತೆ: \"{heard}\" = {name}.", "te": "నేర్చుకున్నాను: \"{heard}\" = {name}.",
                "hi": "सीख लिया: \"{heard}\" = {name}."},
+    "chat_greet": {"en": "Namaskara! I’m Picoq, your shop helper. Tell me a sale or a delivery, or ask what made money today.",
+                   "kn": "ನಮಸ್ಕಾರ! ನಾನು ಪಿಕೋಕ್, ನಿಮ್ಮ ಅಂಗಡಿ ಸಹಾಯಕ. ಮಾರಾಟ ಅಥವಾ ಬಂದ ಸ್ಟಾಕ್ ಹೇಳಿ, ಇಲ್ಲವೇ ಇವತ್ತು ಲಾಭ ಎಷ್ಟು ಅಂತ ಕೇಳಿ.",
+                   "te": "నమస్కారం! నేను పికోక్, మీ షాప్ సహాయకుడిని. అమ్మకం లేదా వచ్చిన స్టాక్ చెప్పండి, లేదా ఈరోజు లాభం ఎంత అని అడగండి.",
+                   "hi": "नमस्ते! मैं पिकोक हूँ, आपकी दुकान का साथी. बिक्री या आया माल बताइए, या पूछिए आज कितना मुनाफ़ा हुआ."},
+    "chat_how": {"en": "I’m good, thank you! How’s business today? Tell me what sold, or ask how today went.",
+                 "kn": "ನಾನು ಚೆನ್ನಾಗಿದ್ದೇನೆ, ಧನ್ಯವಾದ! ಇವತ್ತು ವ್ಯಾಪಾರ ಹೇಗಿದೆ? ಏನು ಮಾರಾಟ ಆಯಿತು ಹೇಳಿ.",
+                 "te": "నేను బాగున్నాను, ధన్యవాదాలు! ఈరోజు వ్యాపారం ఎలా ఉంది? ఏమి అమ్ముడైందో చెప్పండి.",
+                 "hi": "मैं ठीक हूँ, धन्यवाद! आज धंधा कैसा है? बताइए क्या बिका."},
+    "chat_thanks": {"en": "You’re welcome! Anything else for the shop?", "kn": "ಪರವಾಗಿಲ್ಲ! ಅಂಗಡಿಗೆ ಇನ್ನೇನಾದರೂ ಬೇಕಾ?",
+                    "te": "పర్వాలేదు! షాప్ కోసం ఇంకేమైనా కావాలా?", "hi": "कोई बात नहीं! दुकान के लिए और कुछ?"},
+    "chat_bye": {"en": "Bye! Have a good day at the shop.", "kn": "ಸರಿ, ಹೋಗಿ ಬನ್ನಿ! ಒಳ್ಳೆಯ ವ್ಯಾಪಾರ ಆಗಲಿ.",
+                 "te": "సరే, వెళ్ళిరండి! మంచి వ్యాపారం జరగాలి.", "hi": "अच्छा, फिर मिलेंगे! आज अच्छा धंधा हो."},
+    "chat_help": {"en": "I can record a sale (“2 Colgate, 1 Lux, UPI”), add stock (“received 20 Colgate at 82”), and tell you what made money, what’s stuck and what to reorder.",
+                  "kn": "ನಾನು ಮಾರಾಟ ಬರೆಯುತ್ತೇನೆ (“ಎರಡು ಕೋಲ್ಗೇಟ್, ಒಂದು ಲಕ್ಸ್, ಯುಪಿಐ”), ಬಂದ ಸ್ಟಾಕ್ ಸೇರಿಸುತ್ತೇನೆ, ಮತ್ತು ಯಾವುದು ಲಾಭ, ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ, ಏನು ತರಿಸಬೇಕು ಅಂತ ಹೇಳುತ್ತೇನೆ.",
+                  "te": "నేను అమ్మకం రాస్తాను (“రెండు కోల్గేట్, ఒక లక్స్, యూపీఐ”), వచ్చిన స్టాక్ జోడిస్తాను, ఏది లాభం, ఏది అమ్ముడవలేదు, ఏమి తెప్పించాలో చెబుతాను.",
+                  "hi": "मैं बिक्री लिखता हूँ (“दो कोलगेट, एक लक्स, यूपीआई”), आया माल जोड़ता हूँ, और बताता हूँ किससे मुनाफ़ा हुआ, क्या फँसा है, क्या मँगाना है."},
+    "not_shop": {"en": "Sorry, I didn’t follow that. Tell me a sale like “2 Colgate, 1 Lux”, or ask “what made money today?”",
+                 "kn": "ಕ್ಷಮಿಸಿ, ಅರ್ಥ ಆಗಲಿಲ್ಲ. “ಎರಡು ಕೋಲ್ಗೇಟ್, ಒಂದು ಲಕ್ಸ್” ಅಂತ ಮಾರಾಟ ಹೇಳಿ, ಅಥವಾ “ಇವತ್ತು ಲಾಭ ಎಷ್ಟು?” ಅಂತ ಕೇಳಿ.",
+                 "te": "క్షమించండి, అర్థం కాలేదు. “రెండు కోల్గేట్, ఒక లక్స్” అని అమ్మకం చెప్పండి, లేదా “ఈరోజు లాభం ఎంత?” అని అడగండి.",
+                 "hi": "माफ़ कीजिए, समझ नहीं आया. “दो कोलगेट, एक लक्स” जैसी बिक्री बताइए, या पूछिए “आज कितना मुनाफ़ा हुआ?”"},
     "cancelled": {"en": "OK, not saved.", "kn": "ಸರಿ, ಸೇವ್ ಮಾಡಿಲ್ಲ.", "te": "సరే, సేవ్ చేయలేదు.", "hi": "ठीक है, सेव नहीं किया."},
 }
 

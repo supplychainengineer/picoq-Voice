@@ -34,8 +34,12 @@ def _score(words: str, alias: str) -> float:
     w, a = words.split(), alias.split()
     if a and all(x in w for x in a):                          # every word of the alias was said
         ratio = max(ratio, 0.85 + 0.15 * len(a) / max(len(w), 1))
-    elif len(a) == 1 and any(SequenceMatcher(None, x, a[0]).ratio() >= 0.8 for x in w):
-        ratio = max(ratio, max(SequenceMatcher(None, x, a[0]).ratio() for x in w) * 0.95)
+    elif len(a) == 1:
+        # one misheard word ("colget" for "colgate"): only words of 4+ letters that start the same way,
+        # so short everyday words ("hai" vs "chai") don't turn into products
+        close = [SequenceMatcher(None, x, a[0]).ratio() for x in w if len(x) >= 4 and x[0] == a[0][0]]
+        if close and max(close) >= 0.8:
+            ratio = max(ratio, max(close) * 0.95)
     return ratio
 
 
@@ -76,6 +80,15 @@ def intent(text: str) -> str:
         return "no"
     if _has(t, lang.UNDO) and len(toks) <= 5:
         return "undo"
+    if len(toks) <= 8:
+        for kind, words in lang.CHAT.items():          # small talk, with no numbers outside the phrase itself
+            said = [w for w in words if _has(t, {w})]
+            if said:
+                rest = (" " + t + " ")
+                for w in sorted(said, key=len, reverse=True):
+                    rest = rest.replace(" " + w + " ", " ")
+                if not any(lang.number(x) is not None for x in rest.split()):
+                    return kind
     for kind in ("profit", "stuck", "reorder", "today"):
         if _has(t, lang.ASK[kind]) and not any(lang.number(x) for x in toks):
             return "ask_" + kind
@@ -157,6 +170,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     code = lang_code if lang_code in ("kn", "te", "hi", "en") else lang.detect_lang(text)
     kind = intent(text)
     out = {"intent": kind, "lang": code, "heard": text.strip()}
+    if kind.startswith("chat_"):
+        out["reply"] = lang.say(kind, code)
+        return out
     if kind not in ("sale", "stock_in"):
         return out
     by_id = {p["id"]: p for p in products}
@@ -179,6 +195,13 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
                 if it["after"] and extra["said_total"] is None:   # "ondu Lux 475": the number after the last item
                     extra["said_total"] = it["after"][-1]
         lines.append(line)
+    words_said = [x for x in _tokens(text) if x != ","]
+    if (kind == "sale" and not extra["said_total"] and not any(lang.number(x) is not None for x in words_said)
+            and not any(l["status"] == "matched" for l in lines)
+            and (all(l["status"] == "unknown" for l in lines) or len(words_said) >= 3)):
+        # no numbers and nothing like a product: chat Picoq doesn't know, not a new product
+        out.update(intent="chat_other", reply=lang.say("not_shop", code))
+        return out
     out.update(lines=lines, payment=extra["payment"] or ("cash" if kind == "sale" else ""), said_total=extra["said_total"])
     unclear = next((l for l in lines if l["status"] != "matched"), None)
     if unclear:

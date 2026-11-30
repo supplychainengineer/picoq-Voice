@@ -64,6 +64,21 @@ class Understanding(unittest.TestCase):
         self.assertEqual((out["payment"], out["said_total"], len(out["lines"])), ("UPI", 475, 2))
         self.assertEqual(self.ask("Received 10 Colgate at 82.5 each.")["lines"][0]["unit_cost"], 82.5)
 
+    def test_small_talk_is_answered(self):
+        for text, kind, code in [("hello", "chat_greet", "en"), ("ನಮಸ್ಕಾರ", "chat_greet", "kn"), ("namaskaram", "chat_greet", "te"),
+                                 ("kaise ho", "chat_how", "hi"), ("ಹೇಗಿದ್ದೀರಾ", "chat_how", "kn"), ("thank you", "chat_thanks", "en"),
+                                 ("ధన్యవాదాలు", "chat_thanks", "te"), ("bye", "chat_bye", "en"), ("what can you do", "chat_help", "en")]:
+            out = self.ask(text)
+            self.assertEqual((out["intent"], out["lang"]), (kind, code), text)
+            self.assertTrue(out["reply"], text)
+        # a greeting before a sale is skipped, and the sale still works
+        sale = self.ask("hello, eradu Colgate ondu Lux 475 UPI")
+        self.assertEqual([l["name"] for l in sale["lines"]], ["Colgate Charcoal 240g", "Lux Soap 75g"])
+        self.assertEqual(self.ask("ಮಾಡ್ತೀರಾ ಹಲೋ 2 lux")["intent"], "sale")   # numbers in it: a sale, not small talk
+        other = self.ask("kya chal raha hai")
+        self.assertEqual((other["intent"], other["lang"]), ("chat_other", "hi"))
+        self.assertEqual(self.ask("2 zebracorn")["lines"][0]["status"], "unknown")   # with a number: offer a new product
+
     def test_native_script_sale(self):
         out = self.ask("రెండు కోల్గేట్, ఒక లక్స్")
         self.assertEqual(out["lang"], "te")
