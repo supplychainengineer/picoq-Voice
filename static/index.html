@@ -1,53 +1,182 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Picoq · Shop by voice</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
-<link rel="stylesheet" href="/static/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>Picoq · Shop overview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="logo">P</span><div><b>Picoq</b><small id="shopline">Sample Kirana · Gowribidanur</small></div></div>
-  <div class="langs" role="radiogroup" aria-label="Language">
-    <button data-lang="kn" aria-checked="true">ಕನ್ನಡ</button>
-    <button data-lang="te">తెలుగు</button>
-    <button data-lang="hi">हिंदी</button>
-    <button data-lang="en">English</button>
+<svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h2m3-5v10m4-14v18m4-14v10m3-5h2"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v17h18M8 15l4-5 4 2 5-7m-4 0h4v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 11v9h16v-9M3 8l2-5h14l2 5v2a2 2 0 0 1-4 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2 2 0 0 1-4 0Zm0 0h18m-11 12v-5h4v5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+  <symbol id="i-language" viewBox="0 0 24 24"><path d="M3 5h12m-6-2v2m4 0c-1 5-4 8-9 11m2-7c2 3 4 5 7 6m1 6 4-10 4 10m-6.5-4h5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M8 6l2-3h4l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-up-right" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></symbol>
+  <symbol id="i-rupee" viewBox="0 0 24 24"><path d="M6 4h12M6 8h12M7 4h2a4 4 0 1 1 0 8H6l9 8"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2Zm4 7h6m-6 4h4"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3 3 7.5v9l9 4.5 9-4.5v-9Zm0 18v-9m-9-4.5 9 4.5 9-4.5M7.5 5.25l9 4.5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c0 5-4 9-9 9 5 0 9 4 9 9 0-5 4-9 9-9-5 0-9-4-9-9Z"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M3 10a7 7 0 0 1 7-6h7m-3-3 3 3-3 3m7 7a7 7 0 0 1-7 6H7m3-3-3 3 3 3"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 4h8l10 10-7 7L3 10Z"/><circle cx="7.5" cy="8.5" r="1"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--card)"/><circle cx="15" cy="17" r="2" fill="var(--card)"/></symbol>
+</svg>
+<a class="skip-link" href="#dashboard">Skip to overview</a>
+<aside class="sidebar" id="sidebar">
+  <div class="identity">
+    <a class="brand" href="#dashboard" aria-label="Picoq overview">
+      <span class="brand-mark"><svg class="icon"><use href="#i-pulse"/></svg></span>
+      <span>Picoq<small>VOICE FOR RETAIL</small></span>
+    </a>
+    <button class="icon-button nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-controls="side-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
-</header>
+  <div class="side-content" id="side-content">
+    <span class="nav-caption">WORKSPACE</span>
+    <nav class="side-nav" aria-label="Workspace">
+      <a href="#dashboard" class="nav-link active" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
+      <a href="#composer" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Voice assistant</a>
+      <a href="#insights" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Shop insights</a>
+      <a href="#activity-panel" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Recent activity</a>
+    </nav>
+    <details class="settings">
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Voice settings</summary>
+      <div class="settings-body">
+        <div class="counter"><label><input type="checkbox" id="counter"> Listen at counter</label><span id="countertag"></span></div>
+        <div class="keys" id="keys">Checking voice options…</div>
+      </div>
+    </details>
+    <div class="shop">
+      <span class="shop-icon"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg></span>
+      <span><strong>Sample Kirana</strong><small>Gowribidanur, India</small></span>
+      <span class="shop-status" title="Sample shop"></span>
+    </div>
+  </div>
+</aside>
 
-<div class="keys" id="keys"></div>
+<main class="main" id="dashboard">
+  <div class="page-head">
+    <div>
+      <p class="page-date"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span id="dashboard-date">Shop day · IST</span></p>
+      <h1>Shop overview</h1>
+      <p class="page-description">Track sales and stock for Sample Kirana.</p>
+    </div>
+    <div class="page-actions">
+      <span class="connection" id="connection" role="status"><span class="connection-dot"></span>Connecting</span>
+      <a class="record-button" id="record-sale" href="#composer"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Record a sale</a>
+    </div>
+  </div>
 
-<nav class="ask" aria-label="Ask">
-  <button data-ask="profit">💰 Most money</button>
-  <button data-ask="stuck">📦 What's stuck</button>
-  <button data-ask="reorder">🔁 Reorder</button>
-  <button data-ask="today">📅 Today</button>
-  <button data-say="Clear the shampoos">🏷️ Clear stock</button>
-</nav>
+  <section class="hero" id="composer" aria-labelledby="voice-title">
+    <div class="hero-content">
+      <div class="hero-label"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>VOICE ASSISTANT</div>
+      <h2 id="voice-title">What happened at your shop?</h2>
+      <p class="hero-description">Speak or type a sale, a stock delivery, or a question.</p>
+      <div class="composer-controls">
+        <button id="mic" class="mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="micnote">Tap to talk</span></button>
+        <form id="typed" class="typed">
+          <input id="text" autocomplete="off" maxlength="1000" placeholder="e.g. 2 Lux, 70 cash" aria-label="Type a sale, stock delivery, or question">
+          <label class="cam" title="Upload a bill photo">
+            <input type="file" id="photo" accept="image/*" capture="environment" aria-label="Upload a bill photo">
+            <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+          </label>
+          <button type="submit" class="send" aria-label="Send"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </form>
+      </div>
+      <p id="live" class="live" hidden aria-live="polite"></p>
+      <div class="hero-options">
+        <div class="hero-language"><svg class="icon" aria-hidden="true"><use href="#i-language"/></svg>
+          <div class="langs" role="group" aria-label="Speech language">
+            <button type="button" data-lang="kn" aria-pressed="true" lang="kn">ಕನ್ನಡ</button>
+            <button type="button" data-lang="te" aria-pressed="false" lang="te">తెలుగు</button>
+            <button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिंदी</button>
+            <button type="button" data-lang="en" aria-pressed="false">English</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="hero-visual" aria-hidden="true">
+      <div class="shop-scene" id="shop-scene">
+        <span class="scene-orbit"></span>
+        <span class="scene-platform"></span>
+        <img class="scene-shop" src="/static/kirana.webp" alt="" fetchpriority="high">
+        <span class="scene-token scene-token-sales"><svg class="icon"><use href="#i-chart"/></svg></span>
+        <span class="scene-token scene-token-voice"><svg class="icon"><use href="#i-pulse"/></svg></span>
+        <span class="scene-spark"><svg class="icon"><use href="#i-spark"/></svg></span>
+      </div>
+    </div>
+  </section>
 
-<main id="feed" aria-live="polite">
-  <div class="hello">
-    <h1>Tap the mic and speak</h1>
-    <p>Pick the language at the top (Kannada by default). Mixed with English product names is fine. Or tap an example:</p>
+  <div class="example-strip">
+    <span>Try an example</span>
     <div class="examples" id="examples"></div>
+    <button class="view-results" id="view-results" type="button" aria-controls="workspace" hidden>View assistant results <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
   </div>
-</main>
 
-<div id="live" class="live" hidden aria-live="polite"></div>
-<footer class="bar">
-  <div class="counter"><label><input type="checkbox" id="counter"> Listen at counter</label><span id="countertag"></span></div>
-  <form id="typed" class="typed">
-    <input id="text" autocomplete="off" placeholder="Or type what you'd say…" aria-label="Type what you would say">
-    <label class="cam" title="Photo of a bill"><input type="file" id="photo" accept="image/*" capture="environment" hidden>📷</label>
-    <button type="submit" class="send" aria-label="Send">➤</button>
-  </form>
-  <button id="mic" class="mic" aria-label="Tap to talk" aria-pressed="false"><span>🎙️</span><small id="micnote">Tap to talk</small></button>
-</footer>
-<div id="toast" class="toast" hidden></div>
-<script src="/static/app.js"></script>
+  <section class="panel workspace" id="workspace" aria-labelledby="workspace-title" hidden>
+    <div class="panel-heading">
+      <div><h2 id="workspace-title" tabindex="-1">Assistant results</h2><p>Review entries before saving.</p></div>
+      <button class="icon-button" id="close-workspace" type="button" aria-label="Close assistant results"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="feed" role="log" aria-label="Assistant conversation" aria-live="polite"></div>
+  </section>
+
+  <section class="metrics-section" aria-labelledby="metrics-title">
+    <div class="section-heading">
+      <h2 id="metrics-title">Today at a glance</h2>
+      <span>Compared with yesterday</span>
+    </div>
+    <div class="metrics">
+      <article class="metric"><span class="metric-icon green"><svg class="icon" aria-hidden="true"><use href="#i-rupee"/></svg></span><div><h3>Sales today</h3><strong id="metric-revenue">—</strong><small id="trend-revenue">Loading…</small></div></article>
+      <article class="metric"><span class="metric-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg></span><div><h3>Bills recorded</h3><strong id="metric-bills">—</strong><small id="trend-bills">Loading…</small></div></article>
+      <article class="metric"><span class="metric-icon amber"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><div><h3>Items sold</h3><strong id="metric-items">—</strong><small id="trend-items">Loading…</small></div></article>
+      <article class="metric"><span class="metric-icon blue"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span><div><h3>Gross profit</h3><strong id="metric-profit">—</strong><small id="trend-profit">Loading…</small></div></article>
+    </div>
+  </section>
+
+  <div class="dashboard-grid">
+    <section class="panel sales-panel" aria-labelledby="sales-title">
+      <div class="panel-heading">
+        <div><h2 id="sales-title">Sales trend</h2><p>Daily sales in rupees</p></div>
+        <span class="period"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Last 7 days</span>
+      </div>
+      <div class="chart-value"><strong id="chart-total">—</strong><span>total sales</span></div>
+      <div id="chart"><p class="panel-placeholder">Loading sales trend…</p></div>
+    </section>
+    <section class="panel activity-panel" id="activity-panel" aria-labelledby="activity-title">
+      <div class="panel-heading">
+        <div><h2 id="activity-title">Recent activity</h2><p>Latest sales and stock deliveries</p></div>
+        <span class="panel-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>
+      </div>
+      <ul id="activity" class="activity"><li class="panel-placeholder">Loading shop activity…</li></ul>
+    </section>
+  </div>
+
+  <section class="panel insights-panel" id="insights" aria-labelledby="insights-title">
+    <div class="panel-heading">
+      <div><h2 id="insights-title">Ask about your shop</h2><p>Find what earns most, what is stuck, and what to restock.</p></div>
+    </div>
+    <div class="ask">
+      <button type="button" data-ask="profit"><span class="metric-icon green"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span><span>Top earners</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+      <button type="button" data-ask="stuck"><span class="metric-icon amber"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><span>Slow stock</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+      <button type="button" data-ask="reorder"><span class="metric-icon blue"><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg></span><span>What to reorder</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+      <button type="button" data-say="Clear the shampoos"><span class="metric-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg></span><span>Plan a clearance deal</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+    </div>
+  </section>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

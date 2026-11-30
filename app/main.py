@@ -32,6 +32,13 @@ def status():
     return {"ok": True, "products": n, "keys": keys.status()}
 
 
+@app.get("/api/dashboard")
+def dashboard():
+    with db.connect() as con:
+        con.execute("BEGIN")
+        return insights.dashboard(con)
+
+
 @app.exception_handler(keys.KeyNotSet)
 def key_not_set(_, e: keys.KeyNotSet):
     return JSONResponse(status_code=400, content={"error": "key_not_set", "detail": f"{e}. Add it to .env to use this."})
