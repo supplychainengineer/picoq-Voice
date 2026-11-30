@@ -1,17 +1,11 @@
-// Picoq voice: the one screen. Hold the mic (or type), see a card, confirm with a tap or by saying "yes".
+// Record an entry by voice or text, then review it before saving.
 const $ = (id) => document.getElementById(id);
 const feed = $("feed");
 const BCP = { kn: "kn-IN", te: "te-IN", hi: "hi-IN", en: "en-IN", "": "en-IN" };
 const EXAMPLES = [
-  "eradu Colgate ondu Lux 475 UPI",
-  "రెండు కోల్గేట్, ఒక లక్స్",
-  "Bees Colgate aaye, 82 wala",
-  "do Colgate ek Lux total 455 cash",
-  "3 colget",
-  "2 zebra soap",
-  "What made me the most money this month?",
-  "ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ",
-  "Clear the shampoos",
+  ["Record a sale", "eradu Colgate ondu Lux 475 UPI"],
+  ["Add stock", "Received 20 Colgate at 82 each"],
+  ["Ask about profit", "What made me the most money this month?"],
 ];
 const LOW_CONFIDENCE = 0.6;
 const CONFIRM = { en: "Total {t}. Save?", kn: "ಒಟ್ಟು {t}. ಸೇವ್ ಮಾಡಲೇ?", te: "మొత్తం {t}. సేవ్ చేయనా?", hi: "कुल {t}. सेव करूँ?" };
@@ -22,13 +16,20 @@ let keys = { sarvam: false, anthropic: false };
 let pending = null;       // the card waiting for "yes" / Save
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const rs = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
+const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
+const rs = (n) => "₹" + number.format(n);
 
 async function api(path, body, form) {
   const opts = form ? { method: "POST", body: form } : body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(data.detail || data.error || r.statusText); e.data = data; e.status = r.status; throw e; }
+  if (!r.ok) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((issue) => issue.msg).join(". ") : data.detail;
+    const error = new Error(detail || data.error || r.statusText);
+    error.data = data;
+    error.status = r.status;
+    throw error;
+  }
   return data;
 }
 
@@ -37,21 +38,43 @@ function toast(text, ms = 2600) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), ms);
 }
 
-function scroll() { feed.scrollTop = feed.scrollHeight; }
+const workspace = $("workspace");
+const viewResults = $("view-results");
+let responseTrigger;
+$("close-workspace").addEventListener("click", () => {
+  workspace.hidden = true;
+  viewResults.hidden = false;
+  (responseTrigger?.isConnected && !workspace.contains(responseTrigger) ? responseTrigger : $("text")).focus();
+});
+viewResults.addEventListener("click", () => {
+  workspace.hidden = false;
+  viewResults.hidden = true;
+  showResponse(feed.querySelector(".bot:last-of-type") || $("workspace-title"));
+});
+
+function showResponse(el) {
+  if (workspace.hidden) return;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "nearest" });
+}
 
 function me(text, grey) {
-  feed.querySelector(".hello")?.remove();
+  if (workspace.hidden) responseTrigger = document.activeElement;
+  workspace.hidden = false;
+  viewResults.hidden = true;
   const el = document.createElement("div");
   el.className = "msg me";
   el.innerHTML = grey ? `<span class="grey">${esc(text)}</span>` : esc(text);
-  feed.appendChild(el); scroll();
+  feed.appendChild(el);
 }
 
 function bot(html) {
   const el = document.createElement("div");
   el.className = "msg bot";
+  el.tabIndex = -1;
   el.innerHTML = html;
-  feed.appendChild(el); scroll();
+  feed.appendChild(el);
+  requestAnimationFrame(() => showResponse(el));
   return el;
 }
 
@@ -61,7 +84,7 @@ async function speak(text, lang) {
   if (keys.sarvam) {
     try {
       const { audio } = await api("/api/tts", { text, lang });
-      if (audio) return new Audio("data:audio/wav;base64," + audio).play();
+      if (audio) return await new Audio("data:audio/wav;base64," + audio).play();
     } catch (e) { /* fall back to the browser's voice */ }
   }
   if (!("speechSynthesis" in window)) return;
@@ -79,9 +102,13 @@ async function heard(text, confidence = 1, mode = "talk") {
   const code = chosenLang || lastLang;
   if (confidence < LOW_CONFIDENCE) {       // noisy counter: don't guess
     me(text, true);
-    const out = await api("/api/understand", { text: "", lang: code });
-    bot(`<div class="reply">${esc(out.reply)}</div><span class="hint">Heard (not sure): “${esc(text)}”</span>`);
-    return speak(out.reply, code);
+    try {
+      const out = await api("/api/understand", { text: "", lang: code });
+      bot(`<div class="reply">${esc(out.reply)}</div><span class="hint">Try again or type your entry.</span>`);
+      return speak(out.reply, code);
+    } catch {
+      return bot('<div class="reply warn">I couldn’t make that out. Try again when you’re connected.</div>');
+    }
   }
   let out;
   try { out = await api("/api/understand", { text, lang: chosenLang, mode }); }
@@ -89,11 +116,15 @@ async function heard(text, confidence = 1, mode = "talk") {
   if (out.intent === "ignored") return;       // counter talk that wasn't a sale
   lastLang = out.lang || lastLang;
   me(text);
-  if ((out.intent === "yes" || out.intent === "no") && pending) return pending[out.intent === "yes" ? "yes" : "no"]();
-  if (out.intent === "yes" || out.intent === "no") return bot(`<div class="reply">${esc(out.reply || "OK.")}</div>`);
+  if (out.intent === "yes" || out.intent === "no") {
+    if (pending?.[out.intent]) return pending[out.intent]();
+    const message = pending ? "Review the highlighted items or total before saving." : "There’s no draft waiting for confirmation.";
+    return bot(`<div class="reply">${message}</div>`);
+  }
   if (out.intent === "sale" || out.intent === "stock_in") return entryCard(out);
   if (out.intent.startsWith("ask_")) return tableCard(out);
   if (out.intent === "clear") return dealCard(out);
+  if (out.intent === "undo" && out.undone) refreshDashboard();
   bot(`<div class="reply">${esc(out.reply || "")}</div>`);
   speak(out.reply, out.lang);
 }
@@ -101,14 +132,17 @@ async function heard(text, confidence = 1, mode = "talk") {
 function entryCard(out) {
   const el = bot("");
   const state = { lines: out.lines.map((l) => ({ ...l })), total: out.total, payment: out.payment, mismatch: out.mismatch };
+  let phase = "draft";
+  let correcting = false;
   const render = () => {
-    const ready = state.lines.every((l) => l.status === "matched");
+    const ready = state.lines.length > 0 && state.lines.every((l) => l.status === "matched");
     const isSale = out.intent === "sale";
+    const usesCurrentCost = !isSale && state.lines.some((line) => !line.unit_cost);
     const rows = state.lines.map((l, i) => {
       if (l.status === "matched") {
         const unit = isSale ? l.unit_price : l.unit_cost;
         const hint = l.heard && l.score < 0.99 ? `<span class="hint">heard “${esc(l.heard)}” → ${esc(l.name)}</span>` : "";
-        return `<tr><td>${esc(l.name)}${hint}</td><td class="n">${l.qty}</td><td class="n">${unit ? rs(unit) : "—"}</td><td class="n">${unit ? rs(unit * l.qty) : ""}</td></tr>`;
+        return `<tr><td>${esc(l.name)}${hint}</td><td class="n">${l.qty}</td><td class="n">${unit == null ? "—" : rs(unit)}</td><td class="n">${unit == null ? "" : rs(unit * l.qty)}</td></tr>`;
       }
       const opts = (l.options || []).map((o) => `<button class="pick" data-line="${i}" data-pick="${o.id}">${esc(o.name)}</button>`).join("");
       return `<tr><td colspan="4"><b class="warn">“${esc(l.heard)}” × ${l.qty}</b> ${l.status === "unclear" ? "Which one?" : "Not on your list."}
@@ -119,54 +153,105 @@ function entryCard(out) {
     if (ready) {
       const calc = state.lines.reduce((s, l) => s + l.qty * ((isSale ? l.unit_price : l.unit_cost) || 0), 0);
       state.total = state.chosenTotal ?? calc;
-      foot = `<div class="total"><span>${isSale ? "Total" : "Stock in"}${state.payment ? ` · ${esc(state.payment)}` : ""}</span><span>${state.total ? rs(state.total) : ""}</span></div>`;
+      foot = `<div class="total"><span>Total${state.payment ? ` · ${esc(state.payment)}` : ""}</span><span data-total-display>${usesCurrentCost ? "Uses current cost" : rs(state.total)}</span></div>`;
       if (state.mismatch) {
-        foot += `<div class="acts"><button class="pick" data-total="${state.mismatch.calc}">${rs(state.mismatch.calc)} (my sum)</button><button class="pick" data-total="${state.mismatch.said}">${rs(state.mismatch.said)} (you said)</button></div>`;
+        foot += `<div class="acts"><button class="pick" data-total="${state.mismatch.calc}">${rs(state.mismatch.calc)} (item total)</button><button class="pick" data-total="${state.mismatch.said}">${rs(state.mismatch.said)} (spoken total)</button><button data-cancel>Cancel</button></div>`;
       } else {
-        foot += `<div class="acts"><button class="go" data-save="1">✓ Save</button><button data-cancel="1">✕ Cancel</button></div>`;
+        foot += `<div class="acts"><button class="go" data-save>Save ${isSale ? "sale" : "stock"}</button><button data-cancel>Cancel</button></div>`;
       }
+    } else {
+      foot = '<div class="acts"><button data-cancel>Cancel</button></div>';
     }
-    el.innerHTML = `<div class="reply">${esc(state.reply || out.reply || "")}</div>
-      <span class="tag">${isSale ? "Sale" : "Stock in"}</span>
-      <table class="lines">${head}${rows}</table>${foot}<div class="state" data-state></div>`;
-    if (ready && state.fixed) el.querySelector(".reply").textContent = (CONFIRM[out.lang] || CONFIRM.en).replace("{t}", rs(state.total));
-    pending = ready && !state.mismatch ? { yes: save, no: cancel } : null;
-    scroll();
+    el.innerHTML = `<span class="tag">${isSale ? "Sale draft" : "Stock draft"}</span>
+      <div class="reply">${esc(out.reply || "")}</div>
+      <div class="table-wrap"><table class="lines">${head}${rows}</table></div>${foot}<div class="state" role="status" data-state></div>`;
+    if (ready && state.fixed) {
+      el.querySelector(".reply").textContent = usesCurrentCost
+        ? "Review this delivery before saving."
+        : (CONFIRM[out.lang] || CONFIRM.en).replace("{t}", rs(state.total));
+    }
+    confirmation.yes = ready && !state.mismatch ? save : null;
+  };
+  const closeDraft = (label) => {
+    phase = "done";
+    if (pending === confirmation) pending = null;
+    if (el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    el.querySelector(".tag").textContent = label;
+    el.querySelector(".reply").remove();
+    el.querySelectorAll(".acts, .newform").forEach((controls) => controls.remove());
   };
   const save = async () => {
-    pending = null;
-    const body = { kind: out.intent, payment: state.payment, total: state.total, heard: out.heard, lang: out.lang, source: out.source || "voice",
+    if (phase !== "draft" || correcting || !confirmation.yes) return;
+    phase = "saving";
+    const body = { kind: out.intent, payment: state.payment, total: out.intent === "sale" ? state.total : undefined, heard: out.heard, lang: out.lang, source: out.source || "voice",
       lines: state.lines.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_price: l.unit_price, unit_cost: l.unit_cost })) };
-    el.querySelector(".acts")?.remove();
     const box = el.querySelector("[data-state]");
+    if (!navigator.onLine) {
+      if (queue(body)) {
+        closeDraft("Saved on this device");
+        box.textContent = "Queued to sync when you’re back online.";
+      } else {
+        phase = "draft";
+        box.innerHTML = '<span class="warn">Couldn’t save on this device. Keep this draft open and try again when you reconnect.</span>';
+      }
+      return;
+    }
+    const buttons = el.querySelectorAll("button");
+    buttons.forEach((button) => { button.disabled = true; });
+    box.textContent = "Saving…";
     try {
       const res = await api("/api/save", body);
+      closeDraft(out.intent === "sale" ? "Sale saved" : "Stock saved");
+      el.querySelector("[data-total-display]").textContent = rs(res.total);
       const stock = Object.entries(res.stock).map(([n, s]) => `${n}: ${s}`).join(" · ");
-      box.innerHTML = `✓ ${esc(res.reply)} <button data-undo>Undo (${UNDO_SECONDS})</button><span class="hint">Stock now ${esc(stock)}</span>`;
+      box.innerHTML = `${esc(res.reply)} <button data-undo>Undo (${UNDO_SECONDS})</button><span class="hint">Stock now ${esc(stock)}</span>`;
       speak(res.reply, out.lang);
-      undoTimer(box, res.entry_id);
+      undoTimer(box, res.entry_id, out.lang);
+      refreshDashboard();
     } catch (e) {
-      queue(body);                          // offline: kept on the phone, sent later
-      box.innerHTML = `💾 Saved on phone. It will sync when you're back online.`;
+      phase = "draft";
+      buttons.forEach((button) => { button.disabled = false; });
+      const message = e.status < 500
+        ? `Couldn’t save: ${e.message}`
+        : "Couldn’t confirm the save. Check recent activity before trying again.";
+      box.innerHTML = `<span class="warn">${esc(message)}</span>`;
+      refreshDashboard();
     }
   };
-  const cancel = () => { pending = null; el.querySelector(".acts")?.remove(); el.querySelector("[data-state]").innerHTML = `<span class="hint">Not saved.</span>`; };
+  const cancel = () => {
+    if (phase !== "draft" || correcting) return;
+    closeDraft("Draft cancelled");
+    el.querySelector("[data-state]").textContent = "No changes were made to stock.";
+  };
+  const confirmation = { yes: null, no: cancel };
   el.addEventListener("click", async (ev) => {
-    const b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.save) return save();
-    if (b.dataset.cancel) return cancel();
+    const b = ev.target.closest("button");
+    if (!b || phase !== "draft" || correcting) return;
+    if (b.hasAttribute("data-save")) return save();
+    if (b.hasAttribute("data-cancel")) return cancel();
     if (b.dataset.total) {   // the owner settled the total
-      state.chosenTotal = Number(b.dataset.total); state.mismatch = null;
-      return render();
+      state.chosenTotal = Number(b.dataset.total); state.mismatch = null; state.fixed = true;
+      render();
+      return el.querySelector("[data-save]")?.focus();
     }
     if (b.dataset.pick) {
       const l = state.lines[b.dataset.line];
-      const p = (await api("/api/products")).products.find((x) => x.id === Number(b.dataset.pick));
-      const learnt = await api("/api/learn", { heard: l.heard, product_id: p.id, lang: out.lang });
-      Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: p.price, unit_cost: l.unit_cost ?? (out.intent === "stock_in" ? p.cost : undefined), score: 1 });
-      toast(learnt.reply);
-      state.fixed = true;
-      return render();
+      correcting = b.disabled = true;
+      try {
+        const p = (await api("/api/products")).products.find((x) => x.id === Number(b.dataset.pick));
+        if (!p) throw new Error("Product is no longer available.");
+        const learnt = await api("/api/learn", { heard: l.heard, product_id: p.id, lang: out.lang });
+        Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: p.price, unit_cost: l.unit_cost ?? (out.intent === "stock_in" ? p.cost : undefined), score: 1 });
+        toast(learnt.reply);
+        state.fixed = true;
+        render();
+        (el.querySelector("[data-save]") || el).focus();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        correcting = b.disabled = false;
+      }
+      return;
     }
     if (b.dataset.new) {
       const i = b.dataset.line, l = state.lines[i];
@@ -175,24 +260,32 @@ function entryCard(out) {
         <input name="price" type="number" min="1" step="0.5" placeholder="Selling price ₹" required aria-label="Selling price">
         <input name="cost" type="number" min="1" step="0.5" placeholder="Cost ₹ (optional)" aria-label="Cost price">
         <button class="go">Add product</button></form>`;
+      el.querySelector(`[data-form="${i}"] input`).focus();
     }
   });
   el.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (phase !== "draft" || correcting) return;
     const f = ev.target, l = state.lines[f.dataset.newform];
     const d = Object.fromEntries(new FormData(f));
+    const button = f.querySelector("button");
+    correcting = button.disabled = true;
     try {
       const p = await api("/api/products", { name: d.name, price: Number(d.price), cost: d.cost ? Number(d.cost) : null, heard: l.heard });
       Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: Number(d.price), score: 1,
         unit_cost: out.intent === "stock_in" ? (l.unit_cost || Number(d.cost) || null) : undefined });
       toast(`Added ${p.name}`); state.fixed = true; render();
+      (el.querySelector("[data-save]") || el).focus();
+      refreshDashboard();
     } catch (e) { toast(e.message); }
+    finally { correcting = button.disabled = false; }
   });
   render();
+  pending = confirmation;
   speak(out.reply, out.lang);
 }
 
-function undoTimer(box, entryId) {
+function undoTimer(box, entryId, code) {
   let left = UNDO_SECONDS;
   const btn = box.querySelector("[data-undo]");
   const tick = setInterval(() => {
@@ -201,9 +294,17 @@ function undoTimer(box, entryId) {
     if (btn) btn.textContent = `Undo (${left})`;
   }, 1000);
   btn?.addEventListener("click", async () => {
-    clearInterval(tick);
-    const r = await api("/api/undo", { entry_id: entryId, lang: lastLang });
-    box.innerHTML = `↩ ${esc(r.reply)}`; speak(r.reply, lastLang);
+    btn.disabled = true;
+    try {
+      const r = await api("/api/undo", { entry_id: entryId, lang: code });
+      clearInterval(tick);
+      box.textContent = r.reply;
+      refreshDashboard();
+      speak(r.reply, code);
+    } catch (e) {
+      toast(`Couldn’t undo: ${e.message}`);
+      btn.disabled = false;
+    }
   });
 }
 
@@ -213,7 +314,7 @@ function tableCard(out) {
   const label = { name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
     days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills" };
   const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}">${money.has(c) ? rs(r[c]) : esc(r[c])}</td>`).join("")}</tr>`).join("");
-  bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${label[c] || c}</th>`).join("")}</tr>${rows}</table>` : ""}
+  bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
     ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}`);
   speak(out.reply, out.lang);
 }
@@ -222,44 +323,90 @@ function dealCard(out) {
   const d = out.deal;
   if (!d) { bot(`<div class="reply">${esc(out.reply)}</div>`); return speak(out.reply, out.lang); }
   const el = bot(`<div class="reply">${esc(out.reply)}</div>
-    <table class="lines"><tr><th>Deal</th><th class="n">Was</th><th class="n">Now</th></tr>
+    <div class="table-wrap"><table class="lines"><tr><th>Deal</th><th class="n">Was</th><th class="n">Now</th></tr>
     <tr><td>${esc(d.name)}<span class="hint">keeps ${d.margin}% margin</span></td><td class="n">${rs(d.was)}</td><td class="n"><b>${rs(d.price)}</b></td></tr>
-    <tr><td>${esc(d.name)} + ${esc(d.bundle_with)}<span class="hint">bundle with a fast seller</span></td><td class="n">${rs(d.bundle_was)}</td><td class="n"><b>${rs(d.bundle_price)}</b></td></tr></table>
-    <div class="acts"><button class="go" data-single>Publish ${rs(d.price)}</button><button class="go" data-bundle>Publish bundle ${rs(d.bundle_price)}</button></div><div class="state" data-state></div>`);
+    <tr><td>${esc(d.name)} + ${esc(d.bundle_with)}<span class="hint">bundle with a fast seller</span></td><td class="n">${rs(d.bundle_was)}</td><td class="n"><b>${rs(d.bundle_price)}</b></td></tr></table></div>
+    <div class="acts"><button class="go" data-single>Publish ${rs(d.price)}</button><button data-bundle>Publish bundle ${rs(d.bundle_price)}</button><button data-cancel>Cancel</button></div><div class="state" data-state></div>`);
+  let busy = false;
+  const box = el.querySelector("[data-state]");
+  const controls = el.querySelector(".acts");
+  const close = () => {
+    if (pending === confirmation) pending = null;
+    controls.remove();
+  };
   const publish = async (bundle) => {
+    if (busy || !controls.isConnected) return;
+    busy = true;
+    const buttons = controls.querySelectorAll("button");
+    buttons.forEach((button) => { button.disabled = true; });
+    box.textContent = "Publishing…";
     const body = bundle ? { title: `${d.name} + ${d.bundle_with}`, price: d.bundle_price, product_ids: d.bundle_ids, lang: out.lang }
                         : { title: d.name, price: d.price, product_ids: [d.product_id], lang: out.lang };
-    const r = await api("/api/deals", body);
-    el.querySelector(".acts").remove();
-    el.querySelector("[data-state]").textContent = `✓ ${r.reply}`;
-    speak(r.reply, out.lang);
+    try {
+      const r = await api("/api/deals", body);
+      close();
+      box.textContent = r.reply;
+      speak(r.reply, out.lang);
+    } catch (e) {
+      box.innerHTML = `<span class="warn">Couldn’t publish: ${esc(e.message)}</span>`;
+      buttons.forEach((button) => { button.disabled = false; });
+    } finally {
+      busy = false;
+    }
+  };
+  const cancel = () => {
+    if (busy || !controls.isConnected) return;
+    close();
+    box.textContent = "Deal draft cancelled.";
   };
   el.querySelector("[data-single]").onclick = () => publish(false);
   el.querySelector("[data-bundle]").onclick = () => publish(true);
-  pending = { yes: () => publish(false), no: () => { pending = null; } };
+  el.querySelector("[data-cancel]").onclick = cancel;
+  const confirmation = { yes: () => publish(false), no: cancel };
+  pending = confirmation;
   speak(out.reply, out.lang);
 }
 
 // --- offline queue ---------------------------------------------------------------------------------------------------
+const QUEUE_KEY = "picoq-queue";
+let flushing = false;
+const queued = () => JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
 function queue(body) {
-  try { const q = JSON.parse(localStorage.getItem("picoq-queue") || "[]"); q.push(body); localStorage.setItem("picoq-queue", JSON.stringify(q)); } catch (e) { /* storage blocked */ }
+  try {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify([...queued(), body]));
+    return true;
+  } catch {
+    return false;
+  }
 }
+
 async function flush() {
-  let q = [];
-  try { q = JSON.parse(localStorage.getItem("picoq-queue") || "[]"); } catch (e) { return; }
-  const left = [];
-  for (const body of q) { try { await api("/api/save", body); } catch (e) { left.push(body); } }
-  try { localStorage.setItem("picoq-queue", JSON.stringify(left)); } catch (e) { /* ignore */ }
-  if (q.length && !left.length) toast(`Synced ${q.length} saved entr${q.length === 1 ? "y" : "ies"}`);
+  if (flushing || !navigator.onLine) return;
+  flushing = true;
+  let synced = 0;
+  try {
+    for (const body of queued()) {
+      await api("/api/save", body);
+      synced += 1;
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(queued().slice(1)));
+    }
+  } catch (e) {
+    toast(`Couldn’t sync queued entries: ${e.message}`);
+  } finally {
+    flushing = false;
+    if (synced) refreshDashboard();
+  }
 }
-window.addEventListener("online", flush);
 
 // --- listening -------------------------------------------------------------------------------------------------------
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, recorder = null, chunks = [];
+let rec = null, recorder = null, counterRec = null, startingRecorder = false;
 
-function browserListen(continuous) {
-  if (!Recognition) { toast("Voice needs Chrome (or set SARVAM_API_KEY). You can type instead."); return null; }
+function browserListen(continuous, onEnd) {
+  if (!Recognition) {
+    toast("This browser doesn’t support voice input. Try Chrome or type your entry.");
+    return null;
+  }
   const r = new Recognition();
   r.lang = BCP[chosenLang || ""];
   r.interimResults = false;
@@ -269,59 +416,131 @@ function browserListen(continuous) {
     const res = ev.results[ev.results.length - 1];
     if (!res.isFinal) return;
     const alt = res[0];
-    heard(alt.transcript, alt.confidence || 0.9, continuous ? "counter" : "talk");
+    heard(alt.transcript, alt.confidence, continuous ? "counter" : "talk");
   };
-  r.onerror = (ev) => { if (ev.error !== "no-speech" && ev.error !== "aborted") toast("Mic: " + ev.error); };
+  r.onend = onEnd;
+  r.onerror = (ev) => {
+    if (ev.error === "aborted") return;
+    if (ev.error === "no-speech" && continuous) return;
+    if (continuous) stopCounter();
+    if (["not-allowed", "service-not-allowed"].includes(ev.error)) {
+      toast("Allow microphone access in your browser or type your entry.");
+    } else {
+      toast("Couldn’t hear you. Try the mic again or type your entry.");
+    }
+  };
   r.start();
   return r;
 }
 
 async function sarvamStart() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  recorder = new MediaRecorder(stream); chunks = [];
-  recorder.ondataavailable = (e) => chunks.push(e.data);
-  recorder.onstop = async () => {
+  if (!mic.classList.contains("on")) {
+    stream.getTracks().forEach((track) => track.stop());
+    toast("Mic ready. Hold to talk again.");
+    return;
+  }
+  let recording;
+  try {
+    recording = new MediaRecorder(stream);
+    recording.start();
+  } catch (e) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw e;
+  }
+  recorder = recording;
+  const chunks = [];
+  recording.ondataavailable = (e) => chunks.push(e.data);
+  recording.onstop = async () => {
     stream.getTracks().forEach((t) => t.stop());
-    const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-    if (blob.size < 2000) return heard("x", 0);          // too short to be speech
+    const blob = new Blob(chunks, { type: recording.mimeType || "audio/webm" });
+    if (blob.size < 2000) return toast("Hold the mic until you finish speaking.");
     const form = new FormData(); form.append("audio", blob, "speech.webm"); form.append("lang_code", chosenLang);
-    try { const r = await api("/api/stt", null, form); if (r.lang) lastLang = r.lang; heard(r.text, r.text ? 0.9 : 0); }
-    catch (e) { toast("Speech service: " + e.message); }
+    try {
+      const result = await api("/api/stt", null, form);
+      if (result.lang) lastLang = result.lang;
+      if (result.text) heard(result.text);
+      else toast("No speech came through. Try again or type your entry.");
+    } catch {
+      toast("Speech service unavailable. Try again or type your entry.");
+    }
   };
-  recorder.start();
 }
 
 const mic = $("mic");
+function showMic(listening) {
+  mic.classList.toggle("on", listening);
+  $("micnote").textContent = listening ? "Listening…" : "Hold to talk";
+}
+
 const startTalk = async (ev) => {
+  if (ev.button > 0) return;
   ev.preventDefault();
-  if (mic.classList.contains("on")) return;
-  mic.classList.add("on"); $("micnote").textContent = "Listening…";
-  speechSynthesis?.cancel();
-  try { if (keys.sarvam && window.MediaRecorder) await sarvamStart(); else rec = browserListen(false); }
-  catch (e) { toast("Mic blocked: " + e.message); stopTalk(); }
+  if (mic.classList.contains("on") || startingRecorder || rec) return;
+  if (counterRec) return toast("Turn off counter listening to use hold to talk.");
+  if (ev.pointerId != null) mic.setPointerCapture(ev.pointerId);
+  showMic(true);
+  window.speechSynthesis?.cancel();
+  try {
+    if (keys.sarvam && window.MediaRecorder && navigator.mediaDevices?.getUserMedia) {
+      startingRecorder = true;
+      await sarvamStart();
+    } else {
+      rec = browserListen(false, () => { rec = null; showMic(false); });
+      if (!rec) showMic(false);
+    }
+  } catch {
+    toast("Microphone unavailable. Check browser permissions or type your entry.");
+    stopTalk();
+  } finally {
+    startingRecorder = false;
+  }
 };
 const stopTalk = () => {
   if (!mic.classList.contains("on")) return;
-  mic.classList.remove("on"); $("micnote").textContent = "Hold to talk";
-  if (recorder && recorder.state === "recording") recorder.stop();
-  if (rec) { rec.stop(); rec = null; }
+  showMic(false);
+  if (recorder?.state === "recording") recorder.stop();
+  recorder = null;
+  if (rec) rec.stop();
 };
 mic.addEventListener("pointerdown", startTalk);
 mic.addEventListener("pointerup", stopTalk);
-mic.addEventListener("pointerleave", stopTalk);
+mic.addEventListener("pointercancel", stopTalk);
+mic.addEventListener("lostpointercapture", stopTalk);
+mic.addEventListener("blur", stopTalk);
+mic.addEventListener("contextmenu", (e) => e.preventDefault());
 mic.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") startTalk(e); });
 mic.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") stopTalk(); });
 
-let counterRec = null;
+function stopCounter() {
+  $("counter").checked = false;
+  $("countertag").textContent = "";
+  if (counterRec) {
+    counterRec.onend = null;
+    counterRec.stop();
+    counterRec = null;
+  }
+}
+
 $("counter").addEventListener("change", (e) => {
-  if (e.target.checked) {
-    counterRec = browserListen(true);
-    if (!counterRec) { e.target.checked = false; return; }
-    counterRec.onend = () => { if ($("counter").checked) counterRec.start(); };   // keep listening
-    $("countertag").textContent = "Only items and amounts are kept.";
-  } else {
-    if (counterRec) { counterRec.onend = null; counterRec.stop(); counterRec = null; }
-    $("countertag").textContent = "";
+  if (!e.target.checked) return stopCounter();
+  if (mic.classList.contains("on") || startingRecorder) {
+    stopCounter();
+    return toast("Release the mic before starting counter mode.");
+  }
+  const restart = () => {
+    if (e.target.checked && counterRec) {
+      try { counterRec.start(); }
+      catch { stopCounter(); }
+    }
+  };
+  try {
+    counterRec = browserListen(true, restart);
+    if (!counterRec) return stopCounter();
+    $("countertag").textContent = "Listening for sales. Review each one before saving.";
+  } catch {
+    stopCounter();
+    toast("Counter listening couldn’t start. Check microphone access.");
   }
 });
 
@@ -329,7 +548,7 @@ $("counter").addEventListener("change", (e) => {
 $("typed").addEventListener("submit", (e) => { e.preventDefault(); const t = $("text").value; $("text").value = ""; heard(t); });
 $("photo").addEventListener("change", async (e) => {
   const file = e.target.files[0]; if (!file) return;
-  me("📷 Bill photo");
+  me("Bill photo");
   const form = new FormData(); form.append("photo", file); form.append("lang_code", chosenLang);
   try { const out = await api("/api/bill", null, form); out.intent === "sale" ? entryCard(out) : bot(`<div class="reply">${esc(out.reply)}</div>`); }
   catch (err) {
@@ -337,20 +556,203 @@ $("photo").addEventListener("change", async (e) => {
   }
   e.target.value = "";
 });
-document.querySelectorAll(".langs button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".langs button").forEach((x) => x.setAttribute("aria-checked", x === b));
-  chosenLang = b.dataset.lang; if (chosenLang) lastLang = chosenLang;
-}));
+const languageButtons = [...document.querySelectorAll(".langs button")];
+function setLanguage(button) {
+  for (const option of languageButtons) {
+    option.setAttribute("aria-pressed", option === button);
+  }
+  chosenLang = button.dataset.lang;
+  if (chosenLang) lastLang = chosenLang;
+}
+for (const [index, button] of languageButtons.entries()) {
+  button.addEventListener("click", () => setLanguage(button));
+  button.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = languageButtons[(index + step + languageButtons.length) % languageButtons.length];
+    setLanguage(next);
+    next.focus();
+  });
+}
+setLanguage(languageButtons.find((button) => button.getAttribute("aria-pressed") === "true") || languageButtons[0]);
+
 const QUESTIONS = { profit: "What made me the most money this month?", stuck: "What's stuck?", reorder: "What should I reorder?", today: "How much did I sell today?" };
-document.querySelectorAll(".ask button").forEach((b) => b.addEventListener("click", () => heard(b.dataset.say || QUESTIONS[b.dataset.ask])));
-$("examples").innerHTML = EXAMPLES.map((t) => `<button>${esc(t)}</button>`).join("");
-$("examples").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) heard(b.textContent); });
+$("examples").innerHTML = EXAMPLES.map(([label, text]) => `<button type="button" data-say="${esc(text)}" title="${esc(text)}">${esc(label)}</button>`).join("");
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-say], button[data-ask]");
+  if (button) heard(button.dataset.say || QUESTIONS[button.dataset.ask]);
+});
+
+const sidebar = document.querySelector(".sidebar");
+const navToggle = $("nav-toggle");
+function markActiveLink() {
+  const current = window.location.hash || "#dashboard";
+  for (const link of sidebar.querySelectorAll(".nav-link")) {
+    const active = link.hash === current;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", markActiveLink);
+markActiveLink();
+
+function setNavigation(expanded) {
+  sidebar?.classList.toggle("expanded", expanded);
+  navToggle?.setAttribute("aria-expanded", String(expanded));
+}
+navToggle?.addEventListener("click", () => setNavigation(!sidebar?.classList.contains("expanded")));
+sidebar?.addEventListener("click", (e) => {
+  if (e.target.closest("a")) setNavigation(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (sidebar?.classList.contains("expanded")) {
+    setNavigation(false);
+    navToggle.focus();
+  } else if (!workspace.hidden && workspace.contains(document.activeElement)) {
+    $("close-workspace").click();
+  }
+});
+$("record-sale")?.addEventListener("click", () => requestAnimationFrame(() => $("text").focus({ preventScroll: true })));
+
+// Tilt the decorative shop scene on devices with a hover-capable pointer.
+const scene = $("shop-scene");
+if (scene) {
+  const hero = scene.closest(".hero");
+  const motion = window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+  let frame = 0;
+  let pointerX;
+  let pointerY;
+
+  const resetScene = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    scene.style.removeProperty("--scene-x");
+    scene.style.removeProperty("--scene-y");
+  };
+  hero.addEventListener("pointermove", (event) => {
+    if (!motion.matches || event.pointerType === "touch") return;
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const bounds = hero.getBoundingClientRect();
+      const x = (pointerX - bounds.left) / bounds.width - 0.5;
+      const y = 0.5 - (pointerY - bounds.top) / bounds.height;
+      scene.style.setProperty("--scene-x", `${(y * 12).toFixed(2)}deg`);
+      scene.style.setProperty("--scene-y", `${(x * 16).toFixed(2)}deg`);
+    });
+  }, { passive: true });
+  hero.addEventListener("pointerleave", resetScene);
+  hero.addEventListener("pointercancel", resetScene);
+  motion.addEventListener("change", resetScene);
+}
+
+// --- dashboard -------------------------------------------------------------------------------------------------------
+const shopDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
+const dayLabel = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short" });
+const salesDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const salesTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+const shopDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
+
+function setConnection(label, online) {
+  const element = $("connection");
+  const dot = element.querySelector(".connection-dot");
+  if (dot) element.replaceChildren(dot, label);
+  else element.textContent = label;
+  element.dataset.online = String(online);
+}
+
+function renderTrend(id, current, previous, format, hasSales) {
+  $(`metric-${id}`).textContent = format(current);
+  const trend = $(`trend-${id}`);
+  const change = Math.round((current - previous) * 100) / 100;
+  trend.classList.toggle("is-up", hasSales && change > 0);
+  trend.classList.toggle("is-down", hasSales && change < 0);
+  trend.textContent = !hasSales ? `Yesterday: ${format(previous)}`
+    : change ? `${change > 0 ? "+" : "−"}${format(Math.abs(change))} vs yesterday` : "Same as yesterday";
+}
+
+function renderChart(days) {
+  const largest = Math.max(0, ...days.map(({ revenue }) => revenue));
+  const tickUnit = 10 ** Math.floor(Math.log10(largest || 100) - 0.5);
+  const interval = Math.max(tickUnit, Math.ceil(largest / (3 * tickUnit)) * tickUnit);
+  const max = 3 * interval;
+  $("chart-total").textContent = rs(days.reduce((sum, { revenue }) => sum + revenue, 0));
+  const axis = [3, 2, 1, 0].map((multiple) => `<span>${rs(interval * multiple)}</span>`).join("");
+  const bars = days.map(({ date, revenue }, index) => {
+    const today = index === days.length - 1;
+    const label = today ? "Today" : dayLabel.format(new Date(date + "T00:00:00Z"));
+    return `<li class="chart-day${today ? " is-today" : ""}" aria-label="${label}, ${rs(revenue)}" title="${label} · ${rs(revenue)}">
+      <div class="chart-track" aria-hidden="true"><span class="chart-bar" style="--height:${Math.max(0, revenue) / max * 100}%"></span></div>
+      <span class="chart-label" aria-hidden="true">${label}</span>
+    </li>`;
+  }).join("");
+  $("chart").innerHTML = `<div class="chart-grid"><div class="chart-axis" aria-hidden="true">${axis}</div><ol class="chart-bars" aria-label="Daily sales for the last seven days">${bars}</ol></div>`;
+}
+
+function renderActivity(entries) {
+  $("activity").innerHTML = entries.map((entry) => {
+    const sale = entry.kind === "sale";
+    const item = entry.items[0];
+    const more = entry.items.length - 1;
+    const description = item ? `${item.name}${item.qty === 1 ? "" : ` × ${number.format(item.qty)}`}${more ? ` + ${more} more` : ""}` : "Entry";
+    const at = new Date(entry.at);
+    const time = shopDay.format(at) === shopDay.format(new Date()) ? salesTime.format(at) : salesDate.format(at);
+    const payment = entry.payment === "cash" ? "Cash" : entry.payment;
+    const kind = sale ? "sale" : "stock in";
+    const detail = [entry.sample ? `Sample ${kind}` : kind[0].toUpperCase() + kind.slice(1), payment, time].filter(Boolean).join(" · ");
+    return `<li class="activity-row">
+      <span class="activity-icon activity-${sale ? "sale" : "stock"}" aria-hidden="true"><svg class="icon"><use href="#${sale ? "i-up-right" : "i-box"}"></use></svg></span>
+      <div class="activity-copy"><strong title="${esc(description)}">${esc(description)}</strong><small>${esc(detail)}</small></div>
+      <strong class="activity-total">${rs(entry.total)}</strong>
+    </li>`;
+  }).join("") || '<li class="activity-empty">Your saved sales and stock entries will appear here.</li>';
+}
+
+let dashboardRequest = 0;
+let dashboardLoaded = false;
+async function refreshDashboard() {
+  const request = ++dashboardRequest;
+  try {
+    const data = await api("/api/dashboard");
+    if (request !== dashboardRequest) return;
+    const { today, previous } = data;
+    const hasSales = today.bills > 0;
+    renderTrend("revenue", today.revenue, previous.revenue, rs, hasSales);
+    renderTrend("bills", today.bills, previous.bills, (n) => number.format(n), hasSales);
+    renderTrend("items", today.items, previous.items, (n) => number.format(n), hasSales);
+    renderTrend("profit", today.profit, previous.profit, rs, hasSales);
+    renderChart(data.days);
+    renderActivity(data.recent);
+    dashboardLoaded = true;
+    setConnection("Online", true);
+  } catch {
+    if (request !== dashboardRequest) return;
+    setConnection(navigator.onLine ? "Unavailable" : "Offline", false);
+    if (!dashboardLoaded) {
+      for (const id of ["revenue", "bills", "items", "profit"]) {
+        $(`trend-${id}`).textContent = "Unavailable";
+      }
+      $("chart").querySelector(".panel-placeholder").textContent = "Sales trend unavailable.";
+      $("activity").querySelector(".panel-placeholder").textContent = "Shop activity unavailable.";
+    }
+  }
+}
+
+$("dashboard-date").textContent = shopDate.format(new Date());
+window.addEventListener("online", () => { refreshDashboard(); flush(); });
+window.addEventListener("offline", () => { dashboardRequest += 1; setConnection("Offline", false); });
+refreshDashboard();
 
 (async () => {
   try {
     const s = await api("/api/status");
     keys = s.keys;
-    $("keys").innerHTML = `Speech: <b>${keys.sarvam ? "Sarvam AI" : "browser (Chrome)"}</b> · Bill photos: <b>${keys.anthropic ? "on" : "key not set"}</b> · ${s.products} products`;
+    $("keys").textContent = `Speech: ${keys.sarvam ? "Sarvam AI" : Recognition ? "browser" : "unsupported in this browser"} · Bill photos: ${keys.anthropic ? "enabled" : "key not set"}`;
   } catch (e) { $("keys").textContent = "Server not reachable."; }
   flush();
 })();

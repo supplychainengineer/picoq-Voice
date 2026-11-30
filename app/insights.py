@@ -82,13 +82,69 @@ def reorder(con, code: str) -> dict:
 
 
 def today(con, code: str) -> dict:
-    start = db.now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-    r = con.execute("SELECT COUNT(DISTINCT e.id) bills, COALESCE(SUM(l.qty*l.unit_price),0) sales, "
-                    "COALESCE(SUM(l.qty*(l.unit_price-l.unit_cost)),0) profit FROM entries e JOIN lines l ON l.entry_id=e.id "
-                    "WHERE e.kind='sale' AND e.undone=0 AND e.at>=?", (start,)).fetchone()
-    return {"reply": lang.say("today", code, s=lang.rupees(r["sales"]), p=lang.rupees(r["profit"]), b=r["bills"]),
-            "table": [{"bills": r["bills"], "sales": round(r["sales"]), "profit": round(r["profit"])}],
+    day = db.now().date()
+    totals = _daily_sales(con, day, day + timedelta(days=1)).get(day.isoformat(), EMPTY_SALES)
+    sales, profit, bills = totals["revenue"], totals["profit"], totals["bills"]
+    return {"reply": lang.say("today", code, s=lang.rupees(sales), p=lang.rupees(profit), b=bills),
+            "table": [{"bills": bills, "sales": sales, "profit": profit}],
             "columns": ["bills", "sales", "profit"]}
+
+
+EMPTY_SALES = {"revenue": 0, "bills": 0, "items": 0, "profit": 0}
+
+
+def _daily_sales(con, start, end) -> dict:
+    rows = con.execute("""
+        WITH sales AS (
+            SELECT substr(e.at, 1, 10) AS day, e.total AS revenue,
+                   COALESCE(SUM(l.qty), 0) AS items,
+                   e.total - COALESCE(SUM(l.qty * l.unit_cost), 0) AS profit
+            FROM entries e LEFT JOIN lines l ON l.entry_id = e.id
+            WHERE e.kind = 'sale' AND e.undone = 0 AND e.at >= ? AND e.at < ?
+            GROUP BY e.id
+        )
+        SELECT day, SUM(revenue) AS revenue, COUNT(*) AS bills,
+               SUM(items) AS items, SUM(profit) AS profit
+        FROM sales GROUP BY day
+    """, (start.isoformat(), end.isoformat()))
+    return {
+        r["day"]: {"revenue": round(r["revenue"], 2), "bills": r["bills"],
+                   "items": r["items"], "profit": round(r["profit"], 2)}
+        for r in rows
+    }
+
+
+def dashboard(con) -> dict:
+    today = db.now().date()
+    first_day = today - timedelta(days=6)
+    totals = _daily_sales(con, first_day, today + timedelta(days=1))
+    dates = [(first_day + timedelta(days=offset)).isoformat() for offset in range(7)]
+
+    rows = con.execute("""
+        WITH recent AS (
+            SELECT id, kind, at, total, payment, source FROM entries
+            WHERE undone = 0 ORDER BY at DESC, id DESC LIMIT 4
+        )
+        SELECT e.*, l.qty, p.name FROM recent e
+        LEFT JOIN lines l ON l.entry_id = e.id LEFT JOIN products p ON p.id = l.product_id
+        ORDER BY e.at DESC, e.id DESC, l.id
+    """)
+    recent = {}
+    for row in rows:
+        entry = recent.setdefault(row["id"], {
+            "id": row["id"], "kind": row["kind"], "at": row["at"], "total": row["total"],
+            "payment": row["payment"], "sample": row["source"] == "sample", "items": [],
+        })
+        if row["name"] is not None:
+            entry["items"].append({"name": row["name"], "qty": row["qty"]})
+
+    return {
+        "today": totals.get(dates[-1], EMPTY_SALES),
+        "previous": totals.get(dates[-2], EMPTY_SALES),
+        "days": [{"date": day, "revenue": totals.get(day, EMPTY_SALES)["revenue"]} for day in dates],
+        "product_count": con.execute("SELECT COUNT(*) FROM products").fetchone()[0],
+        "recent": list(recent.values()),
+    }
 
 
 def clear(con, code: str, category: str | None) -> dict:

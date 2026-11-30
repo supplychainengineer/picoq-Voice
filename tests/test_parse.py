@@ -97,6 +97,31 @@ class Understanding(unittest.TestCase):
         self.assertEqual(d["name"], "Head & Shoulders 340ml")
         self.assertGreaterEqual(d["price"], 380 * 1.05)
 
+    def test_dashboard_reflects_the_confirmed_sale_total_and_undo(self):
+        before = self.client.get("/api/dashboard").json()
+        draft = self.ask("do Colgate ek Lux total 455 cash")
+        saved = self.client.post("/api/save", json={
+            "kind": "sale", "total": draft["mismatch"]["said"], "payment": "cash",
+            "lines": [{"product_id": line["product_id"], "qty": line["qty"]} for line in draft["lines"]],
+        })
+        self.assertEqual(saved.status_code, 200)
+        entry_id = saved.json()["entry_id"]
+        try:
+            dashboard = self.client.get("/api/dashboard").json()
+            self.assertEqual(len(dashboard["days"]), 7)
+            self.assertEqual(dashboard["today"]["revenue"], before["today"]["revenue"] + 455)
+            self.assertEqual(dashboard["today"]["items"], before["today"]["items"] + 3)
+            self.assertEqual(dashboard["today"]["bills"], before["today"]["bills"] + 1)
+            self.assertEqual(dashboard["days"][-1]["revenue"], dashboard["today"]["revenue"])
+            self.assertEqual(dashboard["recent"][0]["id"], entry_id)
+            self.assertEqual(dashboard["recent"][0]["total"], 455)
+            today = self.client.get("/api/insights/today").json()["table"][0]
+            self.assertEqual(today["sales"], dashboard["today"]["revenue"])
+            self.assertEqual(today["profit"], dashboard["today"]["profit"])
+        finally:
+            self.client.post("/api/undo", json={"entry_id": entry_id})
+        self.assertEqual(self.client.get("/api/dashboard").json(), before)
+
     def test_keys_not_set(self):
         r = self.client.post("/api/tts", json={"text": "hi", "lang": "en"})
         self.assertEqual(r.json()["error"], "key_not_set")
