@@ -40,6 +40,7 @@ def _key(name: str) -> str:
 def transcribe(audio: bytes, content_type: str, lang: str = "") -> dict:
     """Speech -> text with Sarvam (better than the browser for mixed Kannada / Telugu / Hindi)."""
     key = _key("SARVAM_API_KEY")
+    content_type = (content_type or "audio/webm").split(";")[0].strip()   # Sarvam refuses "audio/webm;codecs=opus"
     data = {"model": os.environ.get("SARVAM_STT_MODEL", "saarika:v2.5"), "language_code": LANG_CODES.get(lang, "unknown")}
     r = httpx.post(SARVAM_STT, headers={"api-subscription-key": key}, data=data,
                    files={"file": ("speech.webm", audio, content_type or "audio/webm")}, timeout=30)
