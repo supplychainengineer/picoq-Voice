@@ -17,6 +17,8 @@ class Numbers(unittest.TestCase):
         self.assertEqual(lang.combine([100, 90]), 190)          # nooru tombattu / vanda tombhai
         self.assertEqual(lang.combine([2, 100]), 200)           # eradu nooru
         self.assertEqual(lang.combine([1.5, 100]), 150)         # dedh sau
+        self.assertEqual(lang.combine([400, 75]), 475)          # ನಾನೂರ ಎಪ್ಪತ್ತೈದು
+        self.assertEqual(lang.combine([2, 1000, 500]), 2500)    # eradu saavira ainooru
 
     def test_language_from_script_or_words(self):
         self.assertEqual(lang.detect_lang("ಎರಡು ಕೋಲ್ಗೇಟ್"), "kn")
@@ -48,6 +50,13 @@ class Understanding(unittest.TestCase):
         self.assertEqual(out["lang"], "hi")
         self.assertEqual(out["mismatch"], {"calc": 475, "said": 455})
         self.assertIn("₹475", out["reply"])
+
+    def test_kannada_script_from_the_mic(self):
+        # what Chrome writes when it listens in Kannada (kn-IN)
+        out = self.ask("ಎರಡು ಕೋಲ್ಗೇಟ್ ಒಂದು ಲಕ್ಸ್ ನಾನೂರ ಎಪ್ಪತ್ತೈದು ಯುಪಿಐ", "kn")
+        self.assertEqual([(l["name"], l["qty"]) for l in out["lines"]], [("Colgate Charcoal 240g", 2), ("Lux Soap 75g", 1)])
+        self.assertEqual(out["said_total"], 475)
+        self.assertIn("ಒಟ್ಟು", out["reply"])
 
     def test_native_script_sale(self):
         out = self.ask("రెండు కోల్గేట్, ఒక లక్స్")

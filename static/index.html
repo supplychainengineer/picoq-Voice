@@ -12,10 +12,10 @@
 <header class="top">
   <div class="brand"><span class="logo">P</span><div><b>Picoq</b><small id="shopline">Sample Kirana · Gowribidanur</small></div></div>
   <div class="langs" role="radiogroup" aria-label="Language">
-    <button data-lang="" aria-checked="true">Auto</button>
-    <button data-lang="kn">ಕನ್ನಡ</button>
+    <button data-lang="kn" aria-checked="true">ಕನ್ನಡ</button>
     <button data-lang="te">తెలుగు</button>
     <button data-lang="hi">हिंदी</button>
+    <button data-lang="en">English</button>
   </div>
 </header>
 
@@ -31,12 +31,13 @@
 
 <main id="feed" aria-live="polite">
   <div class="hello">
-    <h1>Hold the mic and speak</h1>
-    <p>Kannada, Telugu or Hindi, mixed with English names is fine. Try:</p>
+    <h1>Tap the mic and speak</h1>
+    <p>Pick the language at the top (Kannada by default). Mixed with English product names is fine. Or tap an example:</p>
     <div class="examples" id="examples"></div>
   </div>
 </main>
 
+<div id="live" class="live" hidden aria-live="polite"></div>
 <footer class="bar">
   <div class="counter"><label><input type="checkbox" id="counter"> Listen at counter</label><span id="countertag"></span></div>
   <form id="typed" class="typed">
@@ -44,7 +45,7 @@
     <label class="cam" title="Photo of a bill"><input type="file" id="photo" accept="image/*" capture="environment" hidden>📷</label>
     <button type="submit" class="send" aria-label="Send">➤</button>
   </form>
-  <button id="mic" class="mic" aria-label="Hold to talk"><span>🎙️</span><small id="micnote">Hold to talk</small></button>
+  <button id="mic" class="mic" aria-label="Tap to talk" aria-pressed="false"><span>🎙️</span><small id="micnote">Tap to talk</small></button>
 </footer>
 <div id="toast" class="toast" hidden></div>
 <script src="/static/app.js"></script>

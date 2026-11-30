@@ -16,7 +16,9 @@ const EXAMPLES = [
 const LOW_CONFIDENCE = 0.6;
 const CONFIRM = { en: "Total {t}. Save?", kn: "ಒಟ್ಟು {t}. ಸೇವ್ ಮಾಡಲೇ?", te: "మొత్తం {t}. సేవ్ చేయనా?", hi: "कुल {t}. सेव करूँ?" };
 const UNDO_SECONDS = 10;
-let chosenLang = "";      // "" = Auto
+let listenLang = "kn";   // what the mic listens for (Kannada by default; the chips change it)
+try { listenLang = localStorage.getItem("picoq-lang") || "kn"; } catch (e) { /* storage blocked */ }
+const chosenLang = "";    // typed text: language detected from the words
 let lastLang = "en";
 let keys = { sarvam: false, anthropic: false };
 let pending = null;       // the card waiting for "yes" / Save
@@ -61,7 +63,7 @@ async function speak(text, lang) {
   if (keys.sarvam) {
     try {
       const { audio } = await api("/api/tts", { text, lang });
-      if (audio) return new Audio("data:audio/wav;base64," + audio).play();
+      if (audio) { const a = new Audio("data:audio/wav;base64," + audio); speakingNow(true); a.onended = () => speakingNow(false); return a.play(); }
     } catch (e) { /* fall back to the browser's voice */ }
   }
   if (!("speechSynthesis" in window)) return;
@@ -69,14 +71,16 @@ async function speak(text, lang) {
   u.lang = BCP[lang] || "en-IN";
   const voice = speechSynthesis.getVoices().find((v) => v.lang === u.lang);
   if (voice) u.voice = voice;
+  u.onstart = () => speakingNow(true);
+  u.onend = u.onerror = () => speakingNow(false);
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 
 // --- what was heard -> a card ----------------------------------------------------------------------------------------
-async function heard(text, confidence = 1, mode = "talk") {
+async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   text = (text || "").trim();
   if (!text) return;
-  const code = chosenLang || lastLang;
+  const code = spokenLang || lastLang;
   if (confidence < LOW_CONFIDENCE) {       // noisy counter: don't guess
     me(text, true);
     const out = await api("/api/understand", { text: "", lang: code });
@@ -84,7 +88,7 @@ async function heard(text, confidence = 1, mode = "talk") {
     return speak(out.reply, code);
   }
   let out;
-  try { out = await api("/api/understand", { text, lang: chosenLang, mode }); }
+  try { out = await api("/api/understand", { text, lang: spokenLang, mode }); }
   catch (e) { me(text); return bot(`<div class="reply warn">Couldn't reach Picoq: ${esc(e.message)}</div>`); }
   if (out.intent === "ignored") return;       // counter talk that wasn't a sale
   lastLang = out.lang || lastLang;
@@ -255,69 +259,108 @@ async function flush() {
 window.addEventListener("online", flush);
 
 // --- listening -------------------------------------------------------------------------------------------------------
+// Tap the mic once: it keeps listening, shows the words as they come, and sends each sentence when the speaker pauses.
+// Tap again to stop. It pauses while Picoq is speaking, so it doesn't hear itself.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, recorder = null, chunks = [];
+const mic = $("mic");
+let listening = false, rec = null, speaking = false;
 
-function browserListen(continuous) {
-  if (!Recognition) { toast("Voice needs Chrome (or set SARVAM_API_KEY). You can type instead."); return null; }
+function live(text) { const el = $("live"); el.hidden = !text; el.textContent = text || ""; }
+
+function browserRec(continuousMode) {
   const r = new Recognition();
-  r.lang = BCP[chosenLang || ""];
-  r.interimResults = false;
-  r.continuous = continuous;
+  r.lang = BCP[listenLang];
+  r.interimResults = true;
+  r.continuous = true;
   r.maxAlternatives = 1;
   r.onresult = (ev) => {
-    const res = ev.results[ev.results.length - 1];
-    if (!res.isFinal) return;
-    const alt = res[0];
-    heard(alt.transcript, alt.confidence || 0.9, continuous ? "counter" : "talk");
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const res = ev.results[i];
+      if (res.isFinal) { live(""); heard(res[0].transcript, res[0].confidence || 0.9, continuousMode, listenLang); }
+      else interim += res[0].transcript;
+    }
+    if (interim) live("🎙️ " + interim);
   };
-  r.onerror = (ev) => { if (ev.error !== "no-speech" && ev.error !== "aborted") toast("Mic: " + ev.error); };
-  r.start();
+  r.onerror = (ev) => {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("Allow the microphone for this page, then tap the mic again."); stopListening(); }
+    else if (ev.error === "network") toast("Voice needs an internet connection (Chrome sends speech to Google).");
+    else if (ev.error === "language-not-supported") toast("This browser can't listen in that language. Use Chrome.");
+  };
+  r.onend = () => { if (listening && !speaking && rec === r) { try { r.start(); } catch (e) { /* already starting */ } } };
   return r;
 }
 
-async function sarvamStart() {
+// With SARVAM_API_KEY: record, cut at each pause (1.2 s of quiet after speech), send each piece for text.
+let media = null;
+async function sarvamListen() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  recorder = new MediaRecorder(stream); chunks = [];
-  recorder.ondataavailable = (e) => chunks.push(e.data);
-  recorder.onstop = async () => {
-    stream.getTracks().forEach((t) => t.stop());
+  const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
+  an.fftSize = 1024; src.connect(an);
+  const buf = new Uint8Array(an.fftSize);
+  let recorder = null, chunks = [], voiced = false, quietSince = 0;
+  const startPiece = () => { chunks = []; voiced = false; recorder = new MediaRecorder(stream); recorder.ondataavailable = (e) => chunks.push(e.data); recorder.onstop = sendPiece; recorder.start(); };
+  const sendPiece = async () => {
     const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-    if (blob.size < 2000) return heard("x", 0);          // too short to be speech
-    const form = new FormData(); form.append("audio", blob, "speech.webm"); form.append("lang_code", chosenLang);
-    try { const r = await api("/api/stt", null, form); if (r.lang) lastLang = r.lang; heard(r.text, r.text ? 0.9 : 0); }
-    catch (e) { toast("Speech service: " + e.message); }
+    if (listening) startPiece();
+    if (!voiced || blob.size < 2000) return;
+    live("…");
+    const form = new FormData(); form.append("audio", blob, "speech.webm"); form.append("lang_code", listenLang);
+    try { const r = await api("/api/stt", null, form); live(""); if (r.text) heard(r.text, 0.9, "talk", r.lang || listenLang); }
+    catch (e) { live(""); toast("Speech service: " + e.message); }
   };
-  recorder.start();
+  const tick = () => {
+    if (!listening) return;
+    an.getByteTimeDomainData(buf);
+    let sum = 0; for (const v of buf) sum += (v - 128) ** 2;
+    const loud = Math.sqrt(sum / buf.length) > 6 && !speaking;
+    const now = performance.now();
+    if (loud) { voiced = true; quietSince = 0; live("🎙️ …"); }
+    else if (voiced) { quietSince = quietSince || now; if (now - quietSince > 1200 && recorder.state === "recording") recorder.stop(); }
+    requestAnimationFrame(tick);
+  };
+  startPiece(); tick();
+  media = { stop: () => { try { recorder.state === "recording" && recorder.stop(); } catch (e) {} stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
 }
 
-const mic = $("mic");
-const startTalk = async (ev) => {
-  ev.preventDefault();
-  if (mic.classList.contains("on")) return;
-  mic.classList.add("on"); $("micnote").textContent = "Listening…";
+async function startListening() {
+  if (listening) return;
+  if (!keys.sarvam && !Recognition) { toast("Voice needs Chrome. You can type instead."); return; }
+  listening = true;
+  mic.classList.add("on"); mic.setAttribute("aria-pressed", "true"); $("micnote").textContent = "Listening · tap to stop";
   speechSynthesis?.cancel();
-  try { if (keys.sarvam && window.MediaRecorder) await sarvamStart(); else rec = browserListen(false); }
-  catch (e) { toast("Mic blocked: " + e.message); stopTalk(); }
-};
-const stopTalk = () => {
-  if (!mic.classList.contains("on")) return;
-  mic.classList.remove("on"); $("micnote").textContent = "Hold to talk";
-  if (recorder && recorder.state === "recording") recorder.stop();
-  if (rec) { rec.stop(); rec = null; }
-};
-mic.addEventListener("pointerdown", startTalk);
-mic.addEventListener("pointerup", stopTalk);
-mic.addEventListener("pointerleave", stopTalk);
-mic.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") startTalk(e); });
-mic.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") stopTalk(); });
+  try {
+    if (keys.sarvam && window.MediaRecorder) await sarvamListen();
+    else { rec = browserRec("talk"); rec.start(); }
+  } catch (e) { toast("Mic blocked: " + e.message); stopListening(); }
+}
+
+function stopListening() {
+  listening = false;
+  mic.classList.remove("on"); mic.setAttribute("aria-pressed", "false"); $("micnote").textContent = "Tap to talk";
+  live("");
+  if (rec) { const r = rec; rec = null; try { r.stop(); } catch (e) {} }
+  if (media) { media.stop(); media = null; }
+}
+
+// pause listening while Picoq speaks, then pick up again
+function speakingNow(on) {
+  speaking = on;
+  if (!rec) return;
+  if (on) { try { rec.abort(); } catch (e) {} }
+  else if (listening) { try { rec.start(); } catch (e) {} }
+}
+
+mic.addEventListener("click", () => (listening ? stopListening() : startListening()));
 
 let counterRec = null;
 $("counter").addEventListener("change", (e) => {
   if (e.target.checked) {
-    counterRec = browserListen(true);
-    if (!counterRec) { e.target.checked = false; return; }
-    counterRec.onend = () => { if ($("counter").checked) counterRec.start(); };   // keep listening
+    if (!Recognition) { toast("Counter listening needs Chrome."); e.target.checked = false; return; }
+    stopListening();
+    counterRec = browserRec("counter");
+    counterRec.onend = () => { if ($("counter").checked) { try { counterRec.start(); } catch (err) {} } };   // keep listening
+    counterRec.start();
     $("countertag").textContent = "Only items and amounts are kept.";
   } else {
     if (counterRec) { counterRec.onend = null; counterRec.stop(); counterRec = null; }
@@ -330,17 +373,22 @@ $("typed").addEventListener("submit", (e) => { e.preventDefault(); const t = $("
 $("photo").addEventListener("change", async (e) => {
   const file = e.target.files[0]; if (!file) return;
   me("📷 Bill photo");
-  const form = new FormData(); form.append("photo", file); form.append("lang_code", chosenLang);
+  const form = new FormData(); form.append("photo", file); form.append("lang_code", listenLang);
   try { const out = await api("/api/bill", null, form); out.intent === "sale" ? entryCard(out) : bot(`<div class="reply">${esc(out.reply)}</div>`); }
   catch (err) {
     bot(`<div class="reply warn">${err.data?.error === "key_not_set" ? "Bill photos need ANTHROPIC_API_KEY (key not set). Speak or type the sale instead." : esc(err.message)}</div>`);
   }
   e.target.value = "";
 });
-document.querySelectorAll(".langs button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".langs button").forEach((x) => x.setAttribute("aria-checked", x === b));
-  chosenLang = b.dataset.lang; if (chosenLang) lastLang = chosenLang;
+const langButtons = document.querySelectorAll(".langs button");
+const showLang = () => langButtons.forEach((x) => x.setAttribute("aria-checked", x.dataset.lang === listenLang));
+langButtons.forEach((b) => b.addEventListener("click", () => {
+  listenLang = b.dataset.lang; lastLang = listenLang; showLang();
+  try { localStorage.setItem("picoq-lang", listenLang); } catch (e) { /* storage blocked */ }
+  if (listening) { stopListening(); startListening(); }   // listen in the new language straight away
+  toast("Listening in " + b.textContent);
 }));
+showLang();
 const QUESTIONS = { profit: "What made me the most money this month?", stuck: "What's stuck?", reorder: "What should I reorder?", today: "How much did I sell today?" };
 document.querySelectorAll(".ask button").forEach((b) => b.addEventListener("click", () => heard(b.dataset.say || QUESTIONS[b.dataset.ask])));
 $("examples").innerHTML = EXAMPLES.map((t) => `<button>${esc(t)}</button>`).join("");

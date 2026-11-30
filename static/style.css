@@ -66,9 +66,10 @@ main { flex: 1; overflow-y: auto; padding: 12px 10px 20px; display: flex; flex-d
 .mic { width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--brand); color: #fff; display: grid; place-items: center;
   align-content: center; gap: 0; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
 .mic span { font-size: 28px; line-height: 1; }
-.mic small { font-size: 10px; }
+.mic small { font-size: 9px; text-align: center; line-height: 1.1; padding: 0 4px; }
 .mic.on { background: var(--accent); animation: pulse 1s infinite; }
 @keyframes pulse { 50% { transform: scale(1.06); } }
+.live { background: var(--card); border-top: 1px solid var(--line); padding: 8px 14px; font-size: 18px; color: var(--muted); font-style: italic; }
 .toast { position: fixed; left: 50%; bottom: 130px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px;
   border-radius: 20px; font-size: 14px; max-width: 90%; text-align: center; z-index: 5; }
 @media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }

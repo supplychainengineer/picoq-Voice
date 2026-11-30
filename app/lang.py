@@ -32,6 +32,16 @@ NUMBER_WORDS = {
     "बीस": 20, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70, "अस्सी": 80, "नब्बे": 90, "सौ": 100,
     "डेढ़": 1.5, "ढाई": 2.5,
     # English
+    # hundreds and thousands
+    "innooru": 200, "munnooru": 300, "naanooru": 400, "nanuru": 400, "ainooru": 500, "aaru nooru": 600, "saavira": 1000,
+    "ಇನ್ನೂರು": 200, "ಇನ್ನೂರ": 200, "ಮುನ್ನೂರು": 300, "ಮುನ್ನೂರ": 300, "ನಾನೂರು": 400, "ನಾನೂರ": 400, "ಐನೂರು": 500,
+    "ಐನೂರ": 500, "ಆರುನೂರು": 600, "ಏಳುನೂರು": 700, "ಎಂಟುನೂರು": 800, "ಒಂಬೈನೂರು": 900, "ಸಾವಿರ": 1000,
+    "రెండువందలు": 200, "మూడువందలు": 300, "నాలుగువందలు": 400, "ఐదువందలు": 500, "వందలు": 100, "వేయి": 1000, "వెయ్యి": 1000,
+    "రెండు వందల": 200, "hazaar": 1000, "hazar": 1000, "हज़ार": 1000, "हजार": 1000, "thousand": 1000,
+    # Kannada tens + ones said as one word (25, 75 ...): ippattaidu, eppattaidu
+    "ಇಪ್ಪತ್ತೈದು": 25, "ಮೂವತ್ತೈದು": 35, "ನಲವತ್ತೈದು": 45, "ಐವತ್ತೈದು": 55, "ಅರವತ್ತೈದು": 65, "ಎಪ್ಪತ್ತೈದು": 75,
+    "ಎಂಬತ್ತೈದು": 85, "ತೊಂಬತ್ತೈದು": 95, "ippattaidu": 25, "aivattaidu": 55, "eppattaidu": 75,
+    "ఇరవై ఐదు": 25, "డెబ్బై ఐదు": 75, "पच्चीस": 25, "पचहत्तर": 75, "pachees": 25, "pachattar": 75,
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
     "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "hundred": 100, "a": None,
 }
@@ -50,7 +60,9 @@ def combine(values: list[float]) -> float:
     """Spoken numbers in a row: 'nooru tombattu' -> 190, 'eradu nooru' -> 200, 'dedh sau' -> 150."""
     total, current = 0.0, 0.0
     for v in values:
-        if v == 100:
+        if v == 1000:
+            total, current = (total + (current or 1)) * 1000, 0.0
+        elif v == 100:
             current = (current or 1) * 100
             total, current = total + current, 0.0
         else:
@@ -67,7 +79,7 @@ STOCK_IN = _words("received|receive|got|arrived|stock|maal|delivery",
                   "bandide|bantu|bandu|banthu|ಬಂದಿದೆ|ಬಂತು|ಬಂದವು",
                   "vachayi|vacchayi|vachindi|వచ్చాయి|వచ్చింది",
                   "aaye|aaya|aayi|aya|आए|आया|आई")
-PAYMENT = {"upi": "UPI", "gpay": "UPI", "phonepe": "UPI", "paytm": "UPI", "online": "UPI", "scan": "UPI",
+PAYMENT = {"ಯುಪಿಐ": "UPI", "యూపీఐ": "UPI", "यूपीआई": "UPI", "upi": "UPI", "gpay": "UPI", "phonepe": "UPI", "paytm": "UPI", "online": "UPI", "scan": "UPI",
            "cash": "cash", "nagadu": "cash", "ನಗದು": "cash", "nagadhu": "cash", "నగదు": "cash", "nakad": "cash",
            "नकद": "cash", "कैश": "cash", "ಕ್ಯಾಶ್": "cash", "క్యాష్": "cash"}
 TOTAL = _words("total|ottu|ಒಟ್ಟು|motham|mottam|మొత్తం|kul|कुल|टोटल|ಟೋಟಲ್|టోటల్")

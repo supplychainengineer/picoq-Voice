@@ -15,7 +15,7 @@ docker compose up
 
 Open **http://localhost:3000**. No keys and no `.env` file are needed.
 
-Use **Chrome** for voice (hold the green mic). In any browser you can tap the example phrases or type what you'd say.
+Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by default, తెలుగు, हिंदी, English), tap the green mic once and speak. It keeps listening, shows your words as you speak, and turns each sentence into a card when you pause. Tap again to stop. Chrome's speech recognition needs an internet connection. In any browser you can tap the example phrases or type what you'd say.
 
 ## What it does
 
@@ -59,7 +59,7 @@ Copy `.env.example` to `.env` to switch these on. Without them the app runs full
 
 | Variable | What it adds | Without it |
 |---|---|---|
-| `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech | The browser's speech recognition and voices (Chrome) |
+| `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech; cuts speech at each pause | Chrome's speech recognition in the chosen language (Kannada, Telugu, Hindi or English) and the browser's voices |
 | `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and rewrites sentences the built-in rules can't read | Bill photos say "key not set"; everything else works |
 | `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
 
@@ -72,7 +72,7 @@ app/insights.py  profit by product, stuck stock, reorder list, today, deal prici
 app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
 app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
 app/main.py      FastAPI routes
-static/          the one-screen app: hold-to-talk, cards, undo, counter listening, offline queue
+static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
 tests/           python -m unittest discover -s tests
 ```
 
