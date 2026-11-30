@@ -58,6 +58,12 @@ class Understanding(unittest.TestCase):
         self.assertEqual(out["said_total"], 475)
         self.assertIn("ಒಟ್ಟು", out["reply"])
 
+    def test_sentence_ending_from_sarvam(self):
+        # Sarvam ends a sentence with a full stop: "ಯುಪಿಐ." is still UPI; 82.5 keeps its decimal point
+        out = self.ask("ಎರಡು ಕೋಲ್ಗೇಟ್ ಒಂದು ಲಕ್ಸ್ ನಾನೂರ ಎಪ್ಪತ್ತೈದು ರೂಪಾಯಿ ಯುಪಿಐ.", "kn")
+        self.assertEqual((out["payment"], out["said_total"], len(out["lines"])), ("UPI", 475, 2))
+        self.assertEqual(self.ask("Received 10 Colgate at 82.5 each.")["lines"][0]["unit_cost"], 82.5)
+
     def test_native_script_sale(self):
         out = self.ask("రెండు కోల్గేట్, ఒక లక్స్")
         self.assertEqual(out["lang"], "te")

@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS deals(
 SAMPLE = [
     ("Colgate Charcoal 240g", "toothpaste", 160, 220, 260, 112, 1.2, "colgate|colget|kolgate|paste|ಕೋಲ್ಗೇಟ್|కోల్గేట్|कोलगेट"),
     ("Colgate Strong Teeth 100g", "toothpaste", 52, 58, 62, 80, 3.0, "colgate strong|colgate small|small colgate|chinna colgate"),
-    ("Lux Soap 75g", "soap", 30, 35, 38, 125, 6.0, "lux|lux soap|laks|ಲಕ್ಸ್|లక్స్|लक्स"),
+    ("Lux Soap 75g", "soap", 30, 35, 38, 125, 6.0, "lux|lux soap|laks|ಲಕ್ಸ್|ಲಕ್ಷ|లక్స్|లక్ష|लक्स"),
     ("Dove Soap 75g", "soap", 55, 65, 70, 40, 1.5, "dove|dove soap|ಡವ್|డవ్|डव"),
     ("Medimix Soap 125g", "soap", 38, 45, 48, 60, 2.0, "medimix|medimiks|ಮೆಡಿಮಿಕ್ಸ್|మెడిమిక్స్|मेडिमिक्स"),
     ("Pantene Shampoo 1L", "shampoo", 700, 870, 1431, 45, 0.35, "pantene|panteen|ಪ್ಯಾಂಟೀನ್|పాంటీన్|पैंटीन"),

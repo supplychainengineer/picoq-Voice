@@ -22,6 +22,7 @@ def _norm(text: str) -> str:
     # punctuation and symbols go (a comma stays, as a pause); letters and the vowel signs of Kannada / Telugu /
     # Hindi stay, so "ರೆಂಡು" isn't broken into pieces
     text = "".join(c if c in ",.@₹'-" or not unicodedata.category(c).startswith(("P", "S")) else " " for c in text)
+    text = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", text)            # a full stop ends a sentence; 82.5 keeps its point
     text = text.replace(",", " , ")
     return " ".join(text.split())
 

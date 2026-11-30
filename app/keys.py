@@ -54,7 +54,7 @@ def speak(text: str, lang: str) -> str:
     key = _key("SARVAM_API_KEY")
     r = httpx.post(SARVAM_TTS, headers={"api-subscription-key": key}, timeout=30,
                    json={"text": text, "target_language_code": LANG_CODES.get(lang, "en-IN"),
-                         "model": os.environ.get("SARVAM_TTS_MODEL", "bulbul:v2"), "speaker": os.environ.get("SARVAM_SPEAKER", "anushka")})
+                         "model": os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3"), "speaker": os.environ.get("SARVAM_SPEAKER", "kavya")})
     r.raise_for_status()
     audios = r.json().get("audios") or []
     return audios[0] if audios else ""
