@@ -115,7 +115,13 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   }
   let out;
   try { out = await api("/api/understand", { text, lang: spokenLang, mode }); }
-  catch (e) { me(text); return bot(`<div class="reply warn">Couldn't reach Picoq: ${esc(e.message)}</div>`); }
+  catch (e) {
+    me(text);
+    const down = e instanceof TypeError;   // the browser couldn't connect at all: the server isn't running
+    return bot(down
+      ? `<div class="reply warn">Picoq’s server isn’t answering.</div><span class="hint">In the terminal, run <b>docker compose up</b> in the picoq-Voice folder and keep that window open, then reload this page.</span>`
+      : `<div class="reply warn">Picoq couldn’t answer: ${esc(e.message)}</div>`);
+  }
   if (out.intent === "ignored") return;       // counter talk that wasn't a sale
   lastLang = out.lang || lastLang;
   me(text);
