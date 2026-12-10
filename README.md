@@ -43,6 +43,50 @@ reached, the key is wrong or not set, the deal stays saved here and the card say
 
 **Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
 
+## For AI agents: MCP server at `/mcp`
+
+Any AI agent that speaks [MCP](https://modelcontextprotocol.io) can find the town's shops through Picoq. The app
+serves a small MCP server at `http://localhost:3000/mcp` (Streamable HTTP), started with the app. Its 3 tools only read:
+
+| Tool | What it answers | From |
+|---|---|---|
+| `find_price(item)` | *"Where is Diet Coke cheapest?"*: prices per shop, unit, when each was seen, whether it's still current | Picoq Local `GET /api/local/search?q=` (bot key) |
+| `shop_deals()` | Deals running today at the town's shops, biggest saving first | Picoq Local `GET /api/local/deals` (bot key) |
+| `shop_insights(question)` | This shop's profit, stuck stock, what to reorder, today's sales (*"what's stuck?"*, Kannada / Telugu / Hindi too) | The voice app's own book |
+
+Needs `PICOQ_LOCAL_URL` and `PICOQ_BOT_KEY` for the first two (without them the tool answers "PICOQ_BOT_KEY not set:
+key not set"); `shop_insights` always works. Agent lookups aren't counted as buyers' searches or deal views on
+Picoq Local, and who collected a price (name, GPS pin, trip) is removed before an agent sees it.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http picoq http://localhost:3000/mcp
+```
+
+Then ask: *"Using picoq, where is Diet Coke cheapest, and what deals are on?"*
+
+**Claude (claude.ai or Claude Desktop):** Settings → Connectors → *Add custom connector*, URL
+`https://<your-address>/mcp`. claude.ai connects from the internet, so it needs a public HTTPS address for the app
+(for a demo, a tunnel such as `cloudflared tunnel --url http://localhost:3000`). The server has no login of its own:
+anyone who can reach the address can use the 3 read-only tools, including this shop's profit answers.
+
+**Test it with the MCP Inspector:**
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Choose *Streamable HTTP*, URL `http://localhost:3000/mcp`, Connect, then *Tools*. Or from the command line:
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --method tools/list
+```
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --method tools/call --tool-name find_price --tool-arg item="Diet Coke"
+```
+
 ## When things go wrong
 
 - **Noise:** if speech confidence is below 0.6, Picoq doesn't guess. It asks again in the user's language
@@ -70,6 +114,7 @@ Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and 
 | `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
 | `PICOQ_LOCAL_URL` | Picoq Local's address. From Docker, a Picoq Local on this computer is `http://host.docker.internal:8000` | Deals are "saved here, not live yet"; `/pitch` and the MCP tools say "key not set" |
 | `PICOQ_OPS_KEY` | Picoq Local's ops key: publishes this shop's deals | Deals are "saved here, not live yet" |
+| `PICOQ_BOT_KEY` | Picoq Local's bot key: read-only search and deals for the MCP tools | `find_price` and `shop_deals` say "key not set" |
 | `PICOQ_SHOP_NAME` / `PICOQ_SHOP_ID` | The shop on Picoq Local (default `Reddy's Supermart`, looked up by name once; the id skips the lookup) | |
 | `PICOQ_WHATSAPP_NUMBER` | The Picoq WhatsApp bot's number, digits with country code: the deal QR opens it | The deal goes live; the QR says "key not set" |
 
@@ -82,6 +127,7 @@ app/insights.py  profit by product, stuck stock, reorder list, today, deal prici
 app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
 app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
 app/local.py     Picoq Local: deals go live, the deal QR, read-only search and deals
+app/agent.py     MCP server for AI agents at /mcp: find_price, shop_deals, shop_insights (read-only)
 app/main.py      FastAPI routes
 static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
 tests/           python -m unittest discover -s tests

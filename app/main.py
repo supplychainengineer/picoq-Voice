@@ -1,4 +1,5 @@
 """Picoq voice: a shop's numbers by voice. FastAPI app serving the one-screen web app and its API."""
+import contextlib
 import os
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, insights, keys, lang, local, parse
+from . import agent, db, insights, keys, lang, local, parse
 
 
 def _load_env_file(path: Path) -> None:
@@ -29,13 +30,18 @@ def _load_env_file(path: Path) -> None:
 _load_env_file(Path(__file__).resolve().parent.parent / ".env")
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-app = FastAPI(title="Picoq voice")
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
-@app.on_event("startup")
-def startup():
+@contextlib.asynccontextmanager
+async def lifespan(_app):
     db.init(seed=os.environ.get("PICOQ_SAMPLE", "1") != "0")
+    async with agent.running():      # the read-only MCP server for AI agents, at /mcp
+        yield
+
+
+app = FastAPI(title="Picoq voice", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.add_route("/mcp", agent.endpoint, methods=["GET", "POST", "DELETE"], include_in_schema=False)
 
 
 @app.get("/")
