@@ -27,13 +27,19 @@ Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by d
 | `What made me the most money this month?` | Top products by **profit** (sales minus cost), not by how many sold: *"Pantene made you the most… Nandini Milk sold more, but earned less."* |
 | `What's stuck?` / `ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ` | Items unsold for 21 days and the cash locked in them. |
 | `What should I reorder?` | High-profit items with under 7 days of stock left, with a quantity for 14 days. |
-| `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap. |
+| `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap: it goes **live on Picoq Local** for WhatsApp buyers, with a QR to scan (see below). |
 | `cancel the last one` / `hindakke` / `venakki` / `wapas` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
 
 Every reply is shown and **spoken** in the language used. Browsers usually have English and Hindi voices but no Kannada or Telugu voice: without `SARVAM_API_KEY`, those replies are spoken in English (and shown in Kannada or Telugu). With the key, Sarvam speaks them in Kannada and Telugu.
 
 **Listen at counter**: keeps the mic on at the counter and turns only sale phrases into cards to confirm. Nothing
 else that is said is kept.
+
+**Deals go live**: publishing saves the deal here, then sends it to Picoq Local's live deals
+(`POST {PICOQ_LOCAL_URL}/api/ops/deals`, as *name, MRP, deal price*, for 14 days) at the shop named by
+`PICOQ_SHOP_NAME` (Reddy's Supermart for the demo). The card then shows a QR that opens the Picoq WhatsApp bot on
+that shop's deals (*"Reddy's Supermart offers"*), so anyone can scan it with their own phone. If Picoq Local can't be
+reached, the key is wrong or not set, the deal stays saved here and the card says **"Saved here, not live yet"** and why.
 
 **Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
 
@@ -62,6 +68,10 @@ Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and 
 | `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech; cuts speech at each pause | Chrome's speech recognition in the chosen language (Kannada, Telugu, Hindi or English) and the browser's voices |
 | `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and rewrites sentences the built-in rules can't read | Bill photos say "key not set"; everything else works |
 | `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
+| `PICOQ_LOCAL_URL` | Picoq Local's address. From Docker, a Picoq Local on this computer is `http://host.docker.internal:8000` | Deals are "saved here, not live yet"; `/pitch` and the MCP tools say "key not set" |
+| `PICOQ_OPS_KEY` | Picoq Local's ops key: publishes this shop's deals | Deals are "saved here, not live yet" |
+| `PICOQ_SHOP_NAME` / `PICOQ_SHOP_ID` | The shop on Picoq Local (default `Reddy's Supermart`, looked up by name once; the id skips the lookup) | |
+| `PICOQ_WHATSAPP_NUMBER` | The Picoq WhatsApp bot's number, digits with country code: the deal QR opens it | The deal goes live; the QR says "key not set" |
 
 ## How it's built
 
@@ -71,6 +81,7 @@ app/parse.py     what was said -> sale / stock in / question / deal; fuzzy produ
 app/insights.py  profit by product, stuck stock, reorder list, today, deal pricing
 app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
 app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
+app/local.py     Picoq Local: deals go live, the deal QR, read-only search and deals
 app/main.py      FastAPI routes
 static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
 tests/           python -m unittest discover -s tests

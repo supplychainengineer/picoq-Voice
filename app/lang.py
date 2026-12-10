@@ -195,6 +195,8 @@ SAY = {
                    "te": "అందులో ఏదీ ఇరుక్కుపోలేదు.", "hi": "उसमें अभी कुछ फँसा नहीं है."},
     "published": {"en": "Deal published. Nearby buyers will see it.", "kn": "ಡೀಲ್ ಪ್ರಕಟವಾಯಿತು.", "te": "డీల్ ప్రచురించబడింది.",
                   "hi": "डील पब्लिश हो गई."},
+    "saved_not_live": {"en": "Saved here, not live yet.", "kn": "ಇಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಇನ್ನೂ ಲೈವ್ ಆಗಿಲ್ಲ.",
+                       "te": "ఇక్కడ సేవ్ అయింది, ఇంకా లైవ్ కాలేదు.", "hi": "यहाँ सेव हो गई, अभी लाइव नहीं है."},
     "learnt": {"en": "Learnt: \"{heard}\" = {name}.", "kn": "ಕಲಿತೆ: \"{heard}\" = {name}.", "te": "నేర్చుకున్నాను: \"{heard}\" = {name}.",
                "hi": "सीख लिया: \"{heard}\" = {name}."},
     "chat_greet": {"en": "Namaskara! I’m Picoq, your shop helper. Tell me a sale or a delivery, or ask what made money today.",

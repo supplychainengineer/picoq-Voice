@@ -8,6 +8,16 @@ services:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       PICOQ_MODEL: ${PICOQ_MODEL:-claude-sonnet-5-5}
+      # Picoq Local (live deals, prices, the pitch screen, the MCP tools). Without them: "key not set".
+      PICOQ_LOCAL_URL: ${PICOQ_LOCAL_URL:-}
+      PICOQ_OPS_KEY: ${PICOQ_OPS_KEY:-}
+      PICOQ_BOT_KEY: ${PICOQ_BOT_KEY:-}
+      PICOQ_SHOP_NAME: ${PICOQ_SHOP_NAME:-Reddy's Supermart}
+      PICOQ_SHOP_ID: ${PICOQ_SHOP_ID:-}
+      PICOQ_WHATSAPP_NUMBER: ${PICOQ_WHATSAPP_NUMBER:-}
+    extra_hosts:
+      # lets PICOQ_LOCAL_URL=http://host.docker.internal:8000 reach a Picoq Local running on this computer (Linux too)
+      - "host.docker.internal:host-gateway"
     volumes:
       - picoq-data:/data
     restart: unless-stopped

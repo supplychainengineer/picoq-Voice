@@ -332,3 +332,8 @@ section[id], main[id], .activity-panel { scroll-margin-top: 18px; }
 
 /* words heard so far, while the mic is listening */
 .live { margin: 10px 0 0; font-size: 15px; font-style: italic; color: var(--muted); min-height: 1.4em; }
+
+/* deal QR after publishing: big enough to scan from a phone across the table */
+.deal-qr { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 10px; padding: 12px;
+  background: #fff; color: #111; border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 13px; }
+.deal-qr img { width: 220px; height: 220px; display: block; }

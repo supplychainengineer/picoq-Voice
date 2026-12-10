@@ -353,6 +353,16 @@ function tableCard(out) {
   speak(out.reply, out.lang, out.reply_en);
 }
 
+// After publishing: live on Picoq Local (with a QR that opens the WhatsApp bot on this shop's deals), or saved here only.
+function liveDeal(r) {
+  if (!r.live) return `<b>${esc(r.reply)}</b><span class="hint warn">${esc(r.live_error || "")}</span>`;
+  const where = `<b>${esc(r.reply)}</b><span class="hint">Live on Picoq at ${esc(r.shop)}${r.ends_on ? ` until ${esc(r.ends_on)}` : ""}</span>`;
+  if (!r.qr) return where + `<span class="hint warn">QR: ${esc(r.qr_error || "not available")}</span>`;
+  return where + `<a class="deal-qr" href="${esc(r.whatsapp)}" target="_blank" rel="noopener">
+    <img src="${esc(r.qr)}" alt="QR code: open this deal in Picoq on WhatsApp" width="220" height="220">
+    <span>Scan to see it on WhatsApp</span></a>`;
+}
+
 function dealCard(out) {
   const d = out.deal;
   if (!d) { bot(`<div class="reply">${esc(out.reply)}</div>`); return speak(out.reply, out.lang, out.reply_en); }
@@ -379,7 +389,7 @@ function dealCard(out) {
     try {
       const r = await api("/api/deals", body);
       close();
-      box.textContent = r.reply;
+      box.innerHTML = liveDeal(r);
       speak(r.reply, out.lang, r.reply_en);
     } catch (e) {
       box.innerHTML = `<span class="warn">Couldn’t publish: ${esc(e.message)}</span>`;

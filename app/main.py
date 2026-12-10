@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, insights, keys, lang, parse
+from . import db, insights, keys, lang, local, parse
 
 
 def _load_env_file(path: Path) -> None:
@@ -47,7 +47,7 @@ def index():
 def status():
     with db.connect() as con:
         n = con.execute("SELECT COUNT(*) FROM products").fetchone()[0]
-    return {"ok": True, "products": n, "keys": keys.status()}
+    return {"ok": True, "products": n, "keys": keys.status(), "local": local.status()}
 
 
 @app.get("/api/dashboard")
@@ -263,7 +263,29 @@ class Deal(BaseModel):
 def publish(d: Deal):
     with db.connect() as con:
         deal = insights.publish(con, d.title, d.price, d.product_ids)
-    return {**deal, "reply": lang.say("published", d.lang), "reply_en": lang.say("published", "en")}
+        by_id = {p["id"]: p for p in db.products(con)}
+    # the deal is saved here first; then it goes live on Picoq Local, where WhatsApp buyers see it
+    mrp = sum((by_id[i].get("mrp") or by_id[i]["price"]) for i in d.product_ids if i in by_id)
+    try:
+        live = local.publish_deal(d.title, mrp, d.price)
+    except (keys.KeyNotSet, httpx.HTTPError, LookupError, ValueError) as e:
+        why = str(e) if not isinstance(e, httpx.HTTPError) else _local_error(e)
+        return {**deal, "live": False, "live_error": why, "mrp": mrp,
+                "reply": lang.say("saved_not_live", d.lang), "reply_en": lang.say("saved_not_live", "en")}
+    out = {**deal, "live": True, "mrp": mrp, "shop": live["shop"], "ends_on": live["ends_on"],
+           "reply": lang.say("published", d.lang), "reply_en": lang.say("published", "en")}
+    try:
+        out["whatsapp"] = local.whatsapp_link()
+        out["qr"] = local.qr_svg(out["whatsapp"])
+    except keys.KeyNotSet as e:
+        out["qr_error"] = str(e)
+    return out
+
+
+def _local_error(e: httpx.HTTPError) -> str:
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"Picoq Local answered {e.response.status_code}"
+    return "Picoq Local isn't reachable"
 
 
 @app.get("/api/deals")
