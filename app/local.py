@@ -118,3 +118,26 @@ def search(q: str) -> dict:
 def deals(limit: int = 10) -> list[dict]:
     # count=false: not counted as shown to a buyer
     return _get("/api/local/deals", "PICOQ_BOT_KEY", {"limit": limit, "count": "false"}).get("deals", [])
+
+
+# --- the pitch screen (ops key; counts only) -------------------------------------------------------------------------
+
+_pitch_cache: dict = {}
+PITCH_SECONDS = 10
+
+
+def pitch_counts() -> dict:
+    """Shops, live deals and items priced on Picoq Local, for /pitch. Only three integers leave this function:
+    the workspace also holds people's names, phone numbers and messages, and none of that is passed on."""
+    import time
+    if _pitch_cache and time.monotonic() - _pitch_cache["at"] < PITCH_SECONDS:
+        return dict(_pitch_cache["counts"])
+    ws = _get("/api/ops/workspace", "PICOQ_OPS_KEY")
+    shops = ws.get("summary", {}).get("shops")
+    if shops is None:
+        shops = sum(1 for s in ws.get("shops", []) if s.get("active", 1))
+    counts = {"shops": int(shops),
+              "live_deals": len(ws.get("deals", [])),
+              "items_priced": len({o.get("product_id") for o in ws.get("listings", []) if o.get("product_id") is not None})}
+    _pitch_cache.update(at=time.monotonic(), counts=counts)
+    return dict(counts)

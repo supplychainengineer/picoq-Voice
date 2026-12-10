@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picoq · live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@600;800&display=swap">
+  <style>
+    :root { --bg: #0c1f17; --ink: #f2f6ef; --muted: #9db3a6; --brand: #3fbf86; --line: rgba(242, 246, 239, .12); }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { background: radial-gradient(ellipse at 85% -10%, #1d4733, transparent 60%), var(--bg); color: var(--ink);
+      font-family: "DM Sans", system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr auto;
+      padding: clamp(24px, 4vw, 72px); gap: clamp(16px, 3vw, 48px); overflow: hidden; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: clamp(12px, 1.2vw, 20px); font: 800 clamp(28px, 3vw, 56px)/1 Manrope, sans-serif; }
+    .mark { width: 1.2em; height: 1.2em; border-radius: .3em; background: var(--brand); display: grid; place-items: center; }
+    .mark svg { width: 60%; height: 60%; }
+    .live { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: clamp(16px, 1.4vw, 26px); }
+    .dot { width: .7em; height: .7em; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 0 rgba(63, 191, 134, .6);
+      animation: pulse 2s infinite; }
+    .dot.off { background: #c98a3a; animation: none; }
+    @keyframes pulse { 70% { box-shadow: 0 0 0 .6em rgba(63, 191, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(63, 191, 134, 0); } }
+    main { display: grid; grid-template-rows: auto 1fr; gap: clamp(16px, 3vw, 56px); align-content: center; }
+    h1 { margin: 0; font: 800 clamp(32px, 4.4vw, 88px)/1.05 Manrope, sans-serif; letter-spacing: -.02em; max-width: 22ch; }
+    h1 em { font-style: normal; color: var(--brand); white-space: nowrap; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(12px, 2vw, 40px); }
+    .stat { border-top: 4px solid var(--brand); padding-top: clamp(12px, 1.5vw, 28px); }
+    .n { font: 800 clamp(64px, 11vw, 220px)/1 Manrope, sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .label { margin-top: .4em; font-size: clamp(20px, 2.2vw, 44px); font-weight: 500; color: var(--muted); }
+    footer { display: flex; justify-content: space-between; gap: 24px; color: var(--muted); font-size: clamp(14px, 1.2vw, 22px);
+      border-top: 1px solid var(--line); padding-top: clamp(12px, 1.2vw, 20px); }
+    .error { color: #e7b06a; }
+    @media (max-width: 700px) { .stats { grid-template-columns: 1fr; } body { overflow: auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span>Picoq</div>
+    <div class="live"><span class="dot" id="dot"></span><span id="status">Connecting to Picoq Local…</span></div>
+  </header>
+  <main>
+    <h1>Gowribidanur's shops, <em>live on WhatsApp</em>.</h1>
+    <section class="stats" aria-live="polite">
+      <div class="stat"><div class="n" id="shops">–</div><div class="label">shops</div></div>
+      <div class="stat"><div class="n" id="live_deals">–</div><div class="label">live deals</div></div>
+      <div class="stat"><div class="n" id="items_priced">–</div><div class="label">items priced</div></div>
+    </section>
+  </main>
+  <footer>
+    <span>Shop owners speak · Picoq lists it · buyers ask on WhatsApp · any AI agent asks at <b>/mcp</b></span>
+    <span id="when"></span>
+  </footer>
+  <script>
+    // Counts only, from /api/pitch: no names, phone numbers, messages or cost prices reach this page.
+    const KEYS = ["shops", "live_deals", "items_priced"];
+    const shown = {};
+    const fmt = new Intl.NumberFormat("en-IN");
+
+    function countTo(el, from, to) {
+      const start = performance.now(), ms = 900;
+      const step = (t) => {
+        const k = Math.min(1, (t - start) / ms), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = fmt.format(Math.round(from + (to - from) * e));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    async function refresh() {
+      const status = document.getElementById("status"), dot = document.getElementById("dot");
+      try {
+        const r = await (await fetch("/api/pitch", { cache: "no-store" })).json();
+        if (!r.ok) throw new Error(r.error || "not available");
+        for (const k of KEYS) {
+          const el = document.getElementById(k), to = Number(r[k]) || 0;
+          if (shown[k] !== to) countTo(el, shown[k] ?? 0, to);
+          shown[k] = to;
+        }
+        status.textContent = "Live from Picoq Local";
+        status.className = "";
+        dot.className = "dot";
+        document.getElementById("when").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      } catch (e) {
+        status.textContent = e.message;
+        status.className = "error";
+        dot.className = "dot off";
+      }
+    }
+    refresh();
+    setInterval(refresh, 15000);
+  </script>
+</body>
+</html>

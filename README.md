@@ -43,6 +43,13 @@ reached, the key is wrong or not set, the deal stays saved here and the card say
 
 **Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
 
+## Pitch screen: `/pitch`
+
+Open `http://localhost:3000/pitch` on the projector: three big live numbers from Picoq Local (**shops**, **live
+deals**, **items priced**), refreshed every 15 seconds. It needs `PICOQ_LOCAL_URL` and `PICOQ_OPS_KEY` (without them it
+says which is not set). The server reduces Picoq Local's workspace to those three counts before answering
+(`GET /api/pitch`), so no customer names, phone numbers, messages or shops' prices ever reach the screen.
+
 ## For AI agents: MCP server at `/mcp`
 
 Any AI agent that speaks [MCP](https://modelcontextprotocol.io) can find the town's shops through Picoq. The app
@@ -112,8 +119,8 @@ Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and 
 | `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech; cuts speech at each pause | Chrome's speech recognition in the chosen language (Kannada, Telugu, Hindi or English) and the browser's voices |
 | `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and rewrites sentences the built-in rules can't read | Bill photos say "key not set"; everything else works |
 | `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
-| `PICOQ_LOCAL_URL` | Picoq Local's address. From Docker, a Picoq Local on this computer is `http://host.docker.internal:8000` | Deals are "saved here, not live yet"; `/pitch` and the MCP tools say "key not set" |
-| `PICOQ_OPS_KEY` | Picoq Local's ops key: publishes this shop's deals | Deals are "saved here, not live yet" |
+| `PICOQ_LOCAL_URL` | Picoq Local's address. From Docker, a Picoq Local on this computer is `http://host.docker.internal:8000` | Deals are "saved here, not live yet"; `/pitch` and the MCP price and deal tools say "key not set" |
+| `PICOQ_OPS_KEY` | Picoq Local's ops key: publishes this shop's deals; counts for `/pitch` | Deals are "saved here, not live yet"; `/pitch` says "key not set" |
 | `PICOQ_BOT_KEY` | Picoq Local's bot key: read-only search and deals for the MCP tools | `find_price` and `shop_deals` say "key not set" |
 | `PICOQ_SHOP_NAME` / `PICOQ_SHOP_ID` | The shop on Picoq Local (default `Reddy's Supermart`, looked up by name once; the id skips the lookup) | |
 | `PICOQ_WHATSAPP_NUMBER` | The Picoq WhatsApp bot's number, digits with country code: the deal QR opens it | The deal goes live; the QR says "key not set" |
@@ -127,6 +134,7 @@ app/insights.py  profit by product, stuck stock, reorder list, today, deal prici
 app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
 app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
 app/local.py     Picoq Local: deals go live, the deal QR, read-only search and deals
+static/pitch.html the projector screen at /pitch (counts only)
 app/agent.py     MCP server for AI agents at /mcp: find_price, shop_deals, shop_insights (read-only)
 app/main.py      FastAPI routes
 static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue

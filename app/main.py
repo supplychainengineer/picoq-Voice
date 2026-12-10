@@ -49,6 +49,24 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/pitch")
+def pitch_page():
+    return FileResponse(STATIC / "pitch.html")
+
+
+@app.get("/api/pitch")
+def pitch():
+    """Live counts from Picoq Local for the pitch screen. Counts only: no names, numbers, messages or cost prices."""
+    try:
+        return {"ok": True, **local.pitch_counts(), "shop": local.shop_name()}
+    except keys.KeyNotSet as e:
+        return {"ok": False, "error": f"{e}: key not set"}
+    except httpx.HTTPStatusError as e:
+        return {"ok": False, "error": f"Picoq Local answered {e.response.status_code}"}
+    except (httpx.HTTPError, ValueError):
+        return {"ok": False, "error": "Picoq Local isn't reachable"}
+
+
 @app.get("/api/status")
 def status():
     with db.connect() as con:
