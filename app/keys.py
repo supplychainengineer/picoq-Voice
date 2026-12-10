@@ -21,9 +21,15 @@ class KeyNotSet(Exception):
     pass
 
 
+def _value(name: str) -> str:
+    """A key's value, or "" when unset or still the .env.example placeholder ("your-...-here"): docker compose passes
+    .env through as written, so a copied .env.example must not count as keys."""
+    k = os.environ.get(name, "").strip()
+    return "" if k.startswith("your-") else k
+
+
 def status() -> dict:
-    return {"sarvam": bool(os.environ.get("SARVAM_API_KEY")), "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
-            "model": model()}
+    return {"sarvam": bool(_value("SARVAM_API_KEY")), "anthropic": bool(_value("ANTHROPIC_API_KEY")), "model": model()}
 
 
 def model() -> str:
@@ -31,7 +37,7 @@ def model() -> str:
 
 
 def _key(name: str) -> str:
-    k = os.environ.get(name, "")
+    k = _value(name)
     if not k:
         raise KeyNotSet(f"{name} not set")
     return k

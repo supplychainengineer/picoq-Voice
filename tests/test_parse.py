@@ -165,6 +165,14 @@ class Understanding(unittest.TestCase):
         self.assertEqual(r.json()["error"], "key_not_set")
         self.assertEqual(self.client.get("/api/status").json()["keys"]["sarvam"], False)
 
+    def test_env_example_placeholders_are_not_keys(self):
+        # docker compose passes a copied .env.example through as written: its placeholders must not be used as keys
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"SARVAM_API_KEY": "your-sarvam-key-here", "ANTHROPIC_API_KEY": "your-anthropic-key-here"}):
+            self.assertEqual(self.client.post("/api/tts", json={"text": "hi", "lang": "en"}).json()["error"], "key_not_set")
+            keys = self.client.get("/api/status").json()["keys"]
+            self.assertEqual((keys["sarvam"], keys["anthropic"]), (False, False))
+
 
 if __name__ == "__main__":
     unittest.main()
