@@ -334,7 +334,7 @@ class Conversational(unittest.TestCase):
             return self.ask(text, code)
 
     def test_kannada_yes_and_no_words(self):
-        for text in ("houdu", "hodu", "ha", "hoon", "ಹೂಂ", "aytu", "ಆಯ್ತು", "save maadi", "sari maadi", "how do", "ok madi"):
+        for text in ("ಹೌದು, ಸೇರಿಸಿ.", "ಹೌದು ಸೇರಿಸಿ.", "houdu", "hodu", "ha", "hoon", "ಹೂಂ", "aytu", "ಆಯ್ತು", "save maadi", "sari maadi", "how do", "ok madi"):
             self.assertEqual(parse.intent(text), "yes", text)
         for text in ("beda", "ಬೇಡ", "illa beda", "nahi", "byada"):
             self.assertEqual(parse.intent(text), "no", text)
@@ -381,3 +381,12 @@ class Conversational(unittest.TestCase):
             out = self.run_with(meaning)
             self.assertNotIn("ai", out, meaning)
             self.assertEqual(out["intent"], rules["intent"], meaning)
+
+
+class FreshScript(unittest.TestCase):
+    def test_page_asks_for_the_current_script(self):
+        client = TestClient(app)
+        r = client.get("/")
+        self.assertEqual(r.headers["cache-control"], "no-cache")
+        self.assertRegex(r.text, r'/static/app\.js\?v=\d+"')
+        self.assertEqual(client.head("/").status_code, 200)     # Render's check no longer logs 405

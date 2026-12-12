@@ -76,8 +76,8 @@ def intent(text: str) -> str:
     t = _norm(text)
     if not t:
         return "empty"
-    toks = set(t.split())
-    if t in MISHEARD_YES:               # the browser hears "houdu" as "how do"
+    toks = set(t.split()) - {","}         # "ಹೌದು, ಸೇರಿಸಿ" is still a yes
+    if t.replace(" ,", "") in MISHEARD_YES:               # the browser hears "houdu" as "how do"
         return "yes"
     if toks and toks - {"it", "this", "that", "please"} and toks - {"it", "this", "that", "please"} <= lang.YES:
         return "yes"                    # "haudu", "ಸೇರಿಸಿ", "add it"
