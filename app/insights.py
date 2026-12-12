@@ -4,6 +4,8 @@
 - stuck:   in stock but unsold for 21 days, and the cash locked in them (stock x cost)
 - reorder: products that earn well and have under 7 days of stock left, with a quantity for 14 days
 - today:   sales, profit and number of bills since midnight
+- yesterday, week: the same for yesterday and the last 7 days (with the best day)
+- item:    one product: stock, price, and how many days the stock will last at the last 30 days' pace
 - clear:   a price for stuck stock that keeps a 5% margin, or a bundle with a fast seller
 """
 import json
@@ -91,6 +93,42 @@ def today(con, code: str) -> dict:
 
 
 EMPTY_SALES = {"revenue": 0, "bills": 0, "items": 0, "profit": 0}
+
+
+def yesterday(con, code: str) -> dict:
+    day = db.now().date() - timedelta(days=1)
+    t = _daily_sales(con, day, day + timedelta(days=1)).get(day.isoformat(), EMPTY_SALES)
+    return {"reply": lang.say("yesterday", code, s=lang.rupees(t["revenue"]), p=lang.rupees(t["profit"]), b=t["bills"]),
+            "table": [{"bills": t["bills"], "sales": t["revenue"], "profit": t["profit"]}], "columns": ["bills", "sales", "profit"]}
+
+
+def week(con, code: str) -> dict:
+    end = db.now().date() + timedelta(days=1)
+    days = [end - timedelta(days=n) for n in range(7, 0, -1)]
+    totals = _daily_sales(con, days[0], end)
+    rows = [{"day": d.strftime("%a %d %b"), **{k: totals.get(d.isoformat(), EMPTY_SALES)[k] for k in ("bills", "profit")},
+             "sales": totals.get(d.isoformat(), EMPTY_SALES)["revenue"]} for d in days]
+    best = max(rows, key=lambda r: r["sales"])
+    return {"reply": lang.say("week", code, s=lang.rupees(sum(r["sales"] for r in rows)), p=lang.rupees(sum(r["profit"] for r in rows)),
+                              b=sum(r["bills"] for r in rows), day=best["day"] if best["sales"] else "-"),
+            "table": rows, "columns": ["day", "bills", "sales", "profit"]}
+
+
+def item(con, code: str, product_id: int, qty: float | None = None) -> dict:
+    """'How many Lux left?', 'price of Colgate', '2 Maggi kitna?': stock, price, days of stock at the recent pace."""
+    p = next(x for x in db.products(con) if x["id"] == product_id)
+    sold = _sales(con, WINDOW_DAYS).get(product_id)
+    per_day = (sold["qty"] / WINDOW_DAYS) if sold else 0
+    days = int(p["stock"] / per_day) if per_day and p["stock"] else None
+    name, stock = _short(p["name"]), f"{p['stock']:g}"
+    reply = lang.say("item" if p["stock"] > 0 else "item_out", code, name=name, stock=stock, price=lang.rupees(p["price"]))
+    if days is not None:
+        reply += lang.say("item_days", code, days=days)
+    if qty and qty != 1:
+        reply = lang.say("item_qty", code, qty=f"{qty:g}", name=name, total=lang.rupees(qty * p["price"])) + " " + reply
+    return {"reply": reply, "product_id": product_id,
+            "table": [{"name": p["name"], "stock": p["stock"], "price": p["price"], "days_left": days if days is not None else "-"}],
+            "columns": ["name", "stock", "price", "days_left"]}
 
 
 def _daily_sales(con, start, end) -> dict:

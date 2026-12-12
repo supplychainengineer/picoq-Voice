@@ -114,7 +114,7 @@ def understand(h: Heard):
                 return better
         kind = out["intent"]
         if kind.startswith("ask_"):
-            out.update(getattr(insights, kind[4:])(con, code))
+            out.update(_ask(con, out, code))
         elif kind == "clear":
             out.update(insights.clear(con, code, parse.category_of(h.text)))
         elif kind == "undo":
@@ -131,11 +131,18 @@ def _english(con, text: str, out: dict) -> str:
     if kind == "undo":
         return lang.say("undone" if out.get("undone") else "nothing_to_undo", "en")
     en = _understand(con, text, "en")
-    if kind.startswith("ask_"):
-        en.update(getattr(insights, kind[4:])(con, "en"))
+    if kind.startswith("ask_") and en["intent"] == kind:
+        en.update(_ask(con, en, "en"))
     elif kind == "clear":
         en.update(insights.clear(con, "en", parse.category_of(text)))
     return en.get("reply", "")
+
+
+def _ask(con, out: dict, code: str) -> dict:
+    """The answer to a question: about one product (ask_item), or the shop's profit / stuck / reorder / days."""
+    if out["intent"] == "ask_item":
+        return insights.item(con, code, out["product_id"], out.get("qty"))
+    return getattr(insights, out["intent"][4:])(con, code)
 
 
 def _ask_ai(con, text: str, code: str) -> dict | None:

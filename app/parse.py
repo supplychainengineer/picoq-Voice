@@ -55,7 +55,7 @@ def match(words: str, aliases: list[tuple[int, str]], products: dict[int, dict])
     options = [{"id": pid, "name": products[pid]["name"], "score": round(s, 2)} for pid, s in top]
     if not top or top[0][1] < MAYBE:
         return {"status": "unknown", "heard": words, "options": options}
-    if top[0][1] >= SURE and (len(top) == 1 or top[0][1] - top[1][1] >= 0.05):
+    if top[0][1] >= SURE and (len(top) == 1 or top[0][1] - top[1][1] >= 0.05 - 1e-9):
         return {"status": "matched", "heard": words, "product": options[0], "options": options}
     return {"status": "unclear", "heard": words, "options": [o for o in options if o["score"] >= MAYBE]}
 
@@ -80,6 +80,8 @@ def intent(text: str) -> str:
         return "no"
     if _has(t, lang.UNDO) and len(toks) <= 5:
         return "undo"
+    if len(toks) <= 4 and toks <= lang.PRAISE and toks - {"very", "so", "that", "thats", "that's", "its", "it's", "is"}:
+        return "chat_thanks"                           # "super!", "that's great": said on its own
     if len(toks) <= 8:
         for kind, words in lang.CHAT.items():          # small talk, with no numbers outside the phrase itself
             said = [w for w in words if _has(t, {w})]
@@ -89,11 +91,13 @@ def intent(text: str) -> str:
                     rest = rest.replace(" " + w + " ", " ")
                 if not any(lang.number(x) is not None for x in rest.split()):
                     return kind
-    for kind in ("profit", "stuck", "reorder", "today"):
+    if _has(t, lang.CLEAR):                             # "make a deal for the stuck items": a deal, not the stuck list
+        return "clear"
+    for kind in ("profit", "stuck", "reorder", "yesterday", "week", "today"):
         if _has(t, lang.ASK[kind]) and not any(lang.number(x) for x in toks):
             return "ask_" + kind
-    if _has(t, lang.CLEAR):
-        return "clear"
+    if _has(t, lang.ITEM_Q):                            # "how many Lux left?", "price of Colgate": a question, not a sale
+        return "ask_item"
     if _has(t, lang.STOCK_IN):
         return "stock_in"
     return "sale"
@@ -120,7 +124,7 @@ def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
             i += 1
             continue
         if lang.number(t) is not None or t == "₹":
-            run, digits = [], False
+            run, digits, money = [], False, False
             while i < len(toks) and (lang.number(toks[i]) is not None or toks[i] == "₹"):
                 is_digit = bool(re.fullmatch(r"\d+(\.\d+)?", toks[i]))
                 if run and (is_digit or digits):        # "20 82" is two numbers; only spoken words combine
@@ -128,12 +132,31 @@ def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
                 if toks[i] != "₹":
                     run.append(lang.number(toks[i]))
                     digits = is_digit
+                else:
+                    money = True
                 i += 1
             value = lang.combine(run) if run else None
+            unit = lang.UNITS.get(toks[i]) if i < len(toks) else None
+            if unit or (i < len(toks) and toks[i] in lang.RUPEE):
+                money = money or not unit
+                i += 1
             nxt = next((x for x in toks[i:] if x not in skip), None)
             starts_item = (nxt is not None and lang.number(nxt) is None and nxt not in lang.PAYMENT and nxt not in lang.TOTAL
                            and not after_total)
             if value is None:
+                continue
+            if unit:
+                amount = (value * unit[1], unit[0])
+                if cur is not None and cur["words"] and not cur["after"] and "size" not in cur:
+                    cur["size"] = amount               # "Colgate 100 gram", "toor dal 2 kg": after the name
+                    continue
+                if starts_item:                         # "2 kg toor dal", "half kg sugar": how much, by weight
+                    cur = {"qty": value, "words": [], "after": [], "said_qty": True, "measure": amount}
+                    out.append(cur)
+                    continue
+            if money and starts_item:                   # "nooru rupees sakkare": ₹100 worth
+                cur = {"qty": 1, "words": [], "after": [], "said_qty": False, "amount": value}
+                out.append(cur)
                 continue
             if starts_item:
                 cur = {"qty": value, "words": [], "after": [], "said_qty": True}
@@ -161,8 +184,61 @@ def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
             # "Lux 2" is two Lux; "Lux 475" is a bill total (left in `after`).
             if kind == "stock_in" or len(after) >= 2 or after[0] <= 24:
                 qty = after.pop(0)
-        items.append({"qty": qty, "words": " ".join(g["words"]), "after": after})
+        item = {"qty": qty, "words": " ".join(g["words"]), "after": after, "said_qty": g["said_qty"] or qty != g["qty"]}
+        for k in ("size", "measure", "amount"):
+            if k in g:
+                item[k] = g[k]
+        items.append(item)
     return items, extra
+
+
+_SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b", re.I)
+
+
+def pack_size(name: str) -> tuple[float, str, float] | None:
+    """'Toor Dal 1kg' -> (1000, 'g', 1): grams or millilitres, and the number as written."""
+    m = _SIZE.search(name)
+    if not m:
+        return None
+    fam, mult = lang.UNITS[m.group(2).casefold()]
+    return float(m.group(1)) * mult, fam, float(m.group(1))
+
+
+def _pick(it: dict, aliases: list[tuple[int, str]], by_id: dict[int, dict]) -> dict:
+    """The product for an item, preferring one of the size that was said ("Colgate 100 gram" = Colgate 100g)."""
+    want = it.get("size") or it.get("measure")
+    if want:
+        same = {pid for pid, p in by_id.items() if (pack_size(p["name"]) or (0, ""))[:2] == want}
+        if same:
+            m = match(it["words"], [a for a in aliases if a[0] in same], by_id)
+            if m["status"] == "matched":
+                return m
+            said = set(it["words"].split())   # "Colgate" + 100 g: the one 100 g product whose name has every word said
+            hits = {pid for pid, a in aliases if pid in same and said <= set(_norm(a).split())}
+            if len(hits) == 1:
+                pid = hits.pop()
+                option = {"id": pid, "name": by_id[pid]["name"], "score": 0.9}
+                return {"status": "matched", "heard": it["words"], "product": option, "options": [option]}
+    return match(it["words"], aliases, by_id)
+
+
+def _quantity(it: dict, p: dict) -> tuple[float, float | None]:
+    """How many of the product, from a weight ("2 kg" of a 1 kg pack = 2), a size, or a rupee amount; and the amount
+    in rupees when one was said."""
+    qty, ps = it["qty"], pack_size(p["name"])
+    same = lambda a: ps and a and a[1] == ps[1]
+    if same(it.get("measure")):
+        qty = round(it["measure"][0] / ps[0], 3)
+    elif same(it.get("size")) and it["size"][0] != ps[0] and not it["said_qty"]:
+        qty = round(it["size"][0] / ps[0], 3)
+    if ps and ps[2] > 24:                               # "Red Label 250": the pack size, not a price or a total
+        it["after"] = [a for a in it["after"] if a != ps[2]]
+    amount = it.get("amount")
+    if amount and p["price"]:
+        q = amount / p["price"]
+        loose = ps and ps[0] >= 1000                    # sugar, atta, dal, oil: sold by the rupee
+        qty = round(q) if abs(q - round(q)) < 0.05 and round(q) >= 1 else (round(q, 3) if loose else max(1, int(q)))
+    return qty, amount
 
 
 def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], lang_code: str = "") -> dict:
@@ -173,19 +249,36 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     if kind.startswith("chat_"):
         out["reply"] = lang.say(kind, code)
         return out
+    by_id = {p["id"]: p for p in products}
+    if kind == "ask_item":
+        asked = " " + _norm(text) + " "
+        for w in sorted(lang.ITEM_Q, key=len, reverse=True):   # the question words go; the product is what's left
+            asked = re.sub(rf" {re.escape(w)}(?= )", " ", asked)
+        items, _ = groups(asked, "sale")
+        for it in items:
+            m = _pick(it, aliases, by_id)
+            if m["status"] == "matched":
+                p = by_id[m["product"]["id"]]
+                out.update(product_id=p["id"], name=p["name"], qty=_quantity(it, p)[0] if it["said_qty"] or it.get("amount") else None)
+                return out
+        heard = items[0]["words"] if items else ""
+        out.update(intent="unclear", reply=lang.say("which", code, heard=heard) if heard else lang.say("which_item", code))
+        return out
     if kind not in ("sale", "stock_in"):
         return out
-    by_id = {p["id"]: p for p in products}
     items, extra = groups(text, kind)
     if not items:
         out.update(intent="unclear", reply=lang.say("again", code))
         return out
     lines = []
     for it in items:
-        m = match(it["words"], aliases, by_id)
+        m = _pick(it, aliases, by_id)
         line = {"qty": it["qty"], "heard": it["words"], "status": m["status"], "options": m["options"]}
         if m["status"] == "matched":
             p = by_id[m["product"]["id"]]
+            line["qty"], amount = _quantity(it, p)
+            if amount and kind == "sale" and extra["said_total"] is None and len(items) == 1:
+                extra["said_total"] = amount            # "₹100 of Maggi" checks against 7 x ₹14 = ₹98
             line.update(product_id=p["id"], name=p["name"], score=m["product"]["score"])
             if kind == "stock_in":
                 line["unit_cost"] = it["after"][0] if it["after"] else None
@@ -213,7 +306,7 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
                         if l.get("unit_cost") else lang.say("stock_in_nocost", code, qty=_n(l["qty"]), name=_short(l["name"])))
         out["total"] = sum(l["qty"] * (l.get("unit_cost") or 0) for l in lines)
         return out
-    calc = sum(l["qty"] * l["unit_price"] for l in lines)
+    calc = round(sum(l["qty"] * l["unit_price"] for l in lines), 2)
     out["total"] = calc
     said = extra["said_total"]
     if said is not None and abs(said - calc) > 5:

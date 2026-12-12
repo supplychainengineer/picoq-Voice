@@ -344,9 +344,9 @@ function undoTimer(box, entryId, code) {
 
 function tableCard(out) {
   const cols = out.columns || Object.keys(out.table?.[0] || {});
-  const money = new Set(["sales", "profit", "locked", "profit_30d"]);
+  const money = new Set(["sales", "profit", "locked", "profit_30d", "price"]);
   const label = { name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
-    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills" };
+    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price", day: "Day" };
   const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}">${money.has(c) ? rs(r[c]) : esc(r[c])}</td>`).join("")}</tr>`).join("");
   bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
     ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}`);

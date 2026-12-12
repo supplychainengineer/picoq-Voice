@@ -27,6 +27,9 @@ Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by d
 | `What made me the most money this month?` | Top products by **profit** (sales minus cost), not by how many sold: *"Pantene made you the most… Nandini Milk sold more, but earned less."* |
 | `What's stuck?` / `ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ` | Items unsold for 21 days and the cash locked in them. |
 | `What should I reorder?` | High-profit items with under 7 days of stock left, with a quantity for 14 days. |
+| `How many Lux left?` / `price of Colgate` / `Maggi eshtu ide?` / `kitne Lux bache hai` | **One product**: stock, price, and how many days the stock lasts at the last 30 days' pace. A question, never a sale card. |
+| `Sales this week` / `yesterday's sales` / `best selling item` | Last 7 days by day (with the best day), yesterday, or the top earner and fastest seller. |
+| `half kg sugar` / `toor dal 2 kg` / `Colgate 100 gram` / `nooru rupees sakkare` | **Weights, pack sizes and rupee amounts**: 0.5 of the 1 kg pack, 2 packs, the 100 g Colgate, ₹100 worth of sugar. |
 | `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap: it goes **live on Picoq Local** for WhatsApp buyers, with a QR to scan (see below). |
 | `cancel the last one` / `hindakke` / `venakki` / `wapas` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
 

@@ -88,24 +88,27 @@ _KINDS = {
 }
 
 
-def _kind(question: str) -> str | None:
+def _kind(question: str) -> tuple[str | None, dict]:
     with db.connect() as con:
-        said = parse.understand(question, db.products(con), db.aliases(con), "")["intent"]
-    if said.startswith("ask_"):
-        return said[4:]
+        said = parse.understand(question, db.products(con), db.aliases(con), "")
+    if said["intent"].startswith("ask_"):
+        return said["intent"][4:], said
     q = question.casefold()
-    return next((k for k, words in _KINDS.items() if re.search(rf"\b({words})", q)), None)
+    return next((k for k, words in _KINDS.items() if re.search(rf"\b({words})", q)), None), said
 
 
 @server.tool(title="This shop's numbers", annotations=READ_ONLY.model_copy(update={"open_world_hint": False}))
 def shop_insights(question: str) -> dict:
     """Answers from this shop's own sales book (the Picoq voice app): which products made the most profit this
     month, what stock is stuck (unsold for 21 days, and the cash locked in it), what to reorder (high-profit items
-    with under 7 days of stock left), or today's sales. Ask in plain words, e.g. "what's stuck?". Kannada, Telugu
-    and Hindi questions work too. A question that is none of these gets the profit, stuck and reorder answers."""
-    kind = _kind(question)
+    with under 7 days of stock left), today's, yesterday's or this week's sales, or one product's stock and price
+    ("how many Lux left?"). Ask in plain words, e.g. "what's stuck?". Kannada, Telugu and Hindi questions work too.
+    A question that is none of these gets the profit, stuck and reorder answers."""
+    kind, said = _kind(question)
     code = lang.detect_lang(question) if kind else "en"
     with db.connect() as con:
+        if kind == "item":
+            return {"question": "item", **insights.item(con, code, said["product_id"], said.get("qty"))}
         if kind:
             return {"question": kind, **getattr(insights, kind)(con, code)}
         return {"question": "overview", **{k: getattr(insights, k)(con, "en") for k in ("profit", "stuck", "reorder")}}
