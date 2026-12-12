@@ -128,6 +128,8 @@ Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and 
 | `PICOQ_SHOP_NAME` / `PICOQ_SHOP_ID` | The shop on Picoq Local (default `Reddy's Supermart`, looked up by name once; the id skips the lookup) | |
 | `PICOQ_WHATSAPP_NUMBER` | The Picoq WhatsApp bot's number, digits with country code: the deal QR opens it | The deal goes live; the QR says "key not set" |
 
+Finale demo script, judging map and checklist: [docs/FINALE.md](docs/FINALE.md).
+
 ## How it's built
 
 ```
