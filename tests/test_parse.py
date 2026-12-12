@@ -168,6 +168,56 @@ class Understanding(unittest.TestCase):
         self.assertEqual(self.client.get("/api/status").json()["keys"]["sarvam"], False)
 
 
+class ThreeShops(unittest.TestCase):
+    """One Picoq, three businesses: the kirana, a barber and a bakery each keep their own book."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.c = TestClient(app)
+
+    def ask(self, store, text):
+        return self.c.post("/api/understand", json={"text": text}, headers={"X-Picoq-Store": store}).json()
+
+    def test_each_shop_understands_its_own_words(self):
+        r = self.ask("barber", "eradu cutting ondu shave 250 UPI")
+        self.assertEqual([(l["name"], l["qty"]) for l in r["lines"]], [("Haircut", 2), ("Shave", 1)])
+        r = self.ask("bakery", "mooru puff eradu tea 90 cash")
+        self.assertEqual([(l["name"], l["qty"]) for l in r["lines"]], [("Veg Puff", 3), ("Tea", 2)])
+        kirana = [l.get("name") for l in self.ask("kirana", "eradu cutting").get("lines", [])]
+        self.assertNotIn("Haircut", kirana)                                    # the kirana doesn't sell haircuts
+
+    def test_books_are_separate_and_services_have_no_stock_alerts(self):
+        before = self.c.get("/api/status", headers={"X-Picoq-Store": "kirana"}).json()["products"]
+        self.c.post("/api/products", json={"name": "Hot Towel", "price": 30, "category": "service"},
+                    headers={"X-Picoq-Store": "barber"})
+        self.assertEqual(self.c.get("/api/status", headers={"X-Picoq-Store": "kirana"}).json()["products"], before)
+        stuck = self.c.get("/api/insights/stuck", headers={"X-Picoq-Store": "barber"}).json()
+        self.assertFalse(any(r["name"] in ("Haircut", "Facial", "Hot Towel") for r in stuck.get("table", [])))
+        self.assertEqual(self.c.get("/api/shop", headers={"X-Picoq-Store": "bakery"}).json()["name"], "Sample Bakery")
+        self.assertEqual(self.c.get("/api/shop", headers={"X-Picoq-Store": "nonsense"}).json()["name"], "Sample Kirana")
+
+    def test_switcher_shows_booking_policy_and_live_times(self):
+        s = self.c.get("/api/stores", headers={"X-Picoq-Store": "barber"}).json()
+        self.assertEqual([x["key"] for x in s["stores"]], ["kirana", "barber", "bakery"])
+        self.assertFalse(s["online"]["live"])
+        self.assertIn("₹50 advance to hold a slot, counted in the bill", s["online"]["policy"])
+        self.assertIsNone(self.c.get("/api/stores").json()["online"])          # a kirana takes no bookings
+        live = {"barbers": [{"name": "Style Cut", "advance_paise": 5000, "booking_fee_paise": 500, "cancel_fee_paise": 2000,
+                             "open_times": [{"label": "Mon 14 Dec, 10:00 am"}], "book_on_whatsapp": "https://wa.me/91900?text=haircut"}],
+                "bakeries": [], "how_to_book": "Open the WhatsApp link"}
+        with mock.patch("app.localbiz.public", return_value=live):
+            o = self.c.get("/api/stores", headers={"X-Picoq-Store": "barber"}).json()["online"]
+            self.assertEqual((o["live"], o["shop"], o["open_times"]), (True, "Style Cut", ["Mon 14 Dec, 10:00 am"]))
+            self.assertTrue(o["book_url"].startswith("https://wa.me/"))
+            r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                          "params": {"name": "barber_times", "arguments": {}}}).json()
+            self.assertEqual(r["result"]["structuredContent"]["barbers"][0]["name"], "Style Cut")
+        r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "bakery_cakes", "arguments": {}}}).json()
+        self.assertFalse(r["result"]["structuredContent"]["available"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -274,7 +324,7 @@ class NearMe(unittest.TestCase):
         self.assertEqual(self.mcp("initialize", {"protocolVersion": "2025-06-18"})["serverInfo"]["name"], "picoq-gowribidanur")
         self.assertEqual(self.c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code, 202)
         tools = {t["name"]: t for t in self.mcp("tools/list")["tools"]}
-        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "search", "fetch", "shop_deals"})
+        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "search", "fetch", "shop_deals", "barber_times", "bakery_cakes"})
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools.values()))
         near = self.mcp("tools/call", {"name": "find_shops_near", "arguments": {"near": "KSRTC Bus Stand", "type": "milk", "limit": 2}})
         self.assertEqual(near["structuredContent"]["shops"][0]["name"], "Nandini Parlour, KSRTC Bus Stand")

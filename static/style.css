@@ -634,3 +634,27 @@ h1, h2, h3 { letter-spacing: 0; }
   .vs-text strong { font-size: 17px; }
 }
 .nav-toggle { width: 44px; height: 44px; }
+
+/* Demo: one Picoq, three businesses */
+.store-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.store-switch-label { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+.store-switch button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 13px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: #365444; font-size: 13px; font-weight: 700; cursor: pointer; }
+.store-switch button span { font-size: 16px; line-height: 1; }
+.store-switch button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 2px #113e2d; }
+.store-switch button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.online-panel { margin-bottom: 15px; }
+.online-panel h2 { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.online-panel p { color: var(--muted); font-size: 12px; }
+.online-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 10px; }
+.online-policy { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+.online-live h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
+.online-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.online-chips span { padding: 4px 9px; border-radius: 6px; background: var(--green-soft); color: var(--brand-dark); font-size: 12px; font-weight: 700; }
+.online-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.online-actions .record-button { text-decoration: none; }
+.online-actions .record-button .icon { width: 15px; height: 15px; }
+.online-note { font-size: 11px; color: var(--muted); }
+.shop-scene[data-store="barber"] .scene-shop, .shop-scene[data-store="bakery"] .scene-shop { opacity: 0; }
+.shop-scene[data-emoji]::after { content: attr(data-emoji); position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(90px, 11vw, 150px); filter: drop-shadow(0 10px 14px #0002); }
+@media (max-width: 790px) { .online-body { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .store-switch { flex-wrap: nowrap; } .store-switch-label { display: none; } .store-switch button { flex: 1; justify-content: center; padding: 6px 8px; font-size: 12px; } }

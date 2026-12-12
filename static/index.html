@@ -44,7 +44,7 @@
   <div class="identity">
     <a class="brand" href="#dashboard" aria-label="Picoq overview">
       <span class="brand-mark"><svg class="icon"><use href="#i-pulse"/></svg></span>
-      <span>Picoq<small>Voice for kirana shops</small></span>
+      <span>Picoq<small id="brand-tagline">Voice for kirana shops</small></span>
     </a>
     <button class="icon-button nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-controls="side-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
@@ -64,13 +64,19 @@
     </details>
     <div class="shop">
       <span class="shop-icon"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg></span>
-      <span><strong>Sample Kirana</strong><small>Gowribidanur, India</small></span>
+      <span><strong id="side-shop-name">Sample Kirana</strong><small>Gowribidanur, India</small></span>
       <span class="shop-status" title="Sample shop"></span>
     </div>
   </div>
 </aside>
 
 <main class="main" id="dashboard">
+  <div class="store-switch" role="group" aria-label="Demo business: one Picoq for three kinds of shop" id="store-switch">
+    <span class="store-switch-label">Demo shop</span>
+    <button type="button" data-store="kirana" aria-pressed="true"><span aria-hidden="true">🛒</span>Kirana</button>
+    <button type="button" data-store="barber" aria-pressed="false"><span aria-hidden="true">💈</span>Barber</button>
+    <button type="button" data-store="bakery" aria-pressed="false"><span aria-hidden="true">🎂</span>Bakery</button>
+  </div>
   <div class="page-head">
     <div class="shop-id">
       <h1 id="shop-name">Sample Kirana</h1>
@@ -155,6 +161,19 @@
       <button class="icon-button" id="close-workspace" type="button" aria-label="Close assistant results"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div id="feed" role="log" aria-label="Assistant conversation" aria-live="polite"></div>
+  </section>
+
+  <section class="panel online-panel" id="online" aria-labelledby="online-title" hidden>
+    <div class="panel-heading">
+      <div><h2 id="online-title">Online bookings on WhatsApp</h2><p id="online-sub">Customers book and pay an advance; the shop hears once it's paid.</p></div>
+      <span class="panel-icon green"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+    </div>
+    <div class="online-body">
+      <ul class="online-policy" id="online-policy"></ul>
+      <div class="online-live" id="online-live"></div>
+    </div>
+    <p class="online-actions"><a class="record-button" id="online-book" href="#" target="_blank" rel="noopener" hidden>Book on WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg></a>
+      <span class="online-note" id="online-note"></span></p>
   </section>
 
   <section class="metrics-section" aria-labelledby="metrics-title">

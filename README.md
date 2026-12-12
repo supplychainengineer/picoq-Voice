@@ -141,3 +141,15 @@ change to stock, prices, deals or open/closed pings IndexNow (Bing, which ChatGP
 per 10 minutes. The key file is served at `/<key>.txt`.
 
 **ChatGPT and Claude connectors.** `/mcp` also has `search` and `fetch`, the pair ChatGPT connectors look for.
+
+## One Picoq, three businesses (demo)
+
+The buttons at the top of the page switch between **Kirana**, **Barber** and **Bakery**. Each has its own book: a
+separate SQLite file next to `PICOQ_DB` (`picoq-barber.db`, `picoq-bakery.db`) with 60 days of made-up sales, so
+the same voice commands and questions work for each ("eradu cutting ondu shave 250 UPI", "mooru puff eradu tea 90
+cash", "what made me the most money?"). Services (haircut, tea) have no stock and are left out of the stock alerts.
+
+The barber and the bakery also show **online bookings on WhatsApp**: the advance, booking charge and cancellation
+policy, and (with `PICOQ_LOCAL_PUBLIC_URL` set to Picoq Local's address) the live open times or cake prices and a
+"Book on WhatsApp" link. The connector at `/mcp` has the same as `barber_times` and `bakery_cakes`, so ChatGPT and
+Claude can tell people where to book. Assistants can't book: the customer books and pays on WhatsApp.

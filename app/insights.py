@@ -49,6 +49,8 @@ def stuck(con, code: str) -> dict:
     cutoff = (db.now() - timedelta(days=STUCK_DAYS)).isoformat()
     rows = []
     for p in db.products(con):
+        if p["category"] == "service":   # a haircut has no stock to get stuck
+            continue
         if p["stock"] > 0 and (p["id"] not in last or last[p["id"]] < cutoff):
             days = (db.now() - db.datetime.fromisoformat(last[p["id"]])).days if p["id"] in last else None
             rows.append({"name": p["name"], "stock": p["stock"], "locked": round(p["stock"] * p["cost"]),
@@ -66,7 +68,7 @@ def reorder(con, code: str) -> dict:
     rows = []
     for p in db.products(con):
         s = sold.get(p["id"])
-        if not s or s["qty"] <= 0:
+        if not s or s["qty"] <= 0 or p["category"] == "service":
             continue
         per_day = s["qty"] / WINDOW_DAYS
         days_left = p["stock"] / per_day
