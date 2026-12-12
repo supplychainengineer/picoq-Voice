@@ -122,6 +122,12 @@ SALES_WORDS = ASK["profit"] | _words("sales|sale|sell|sold|total|business|bills|
                                      "vyapara|ವ್ಯಾಪಾರ|maarata|ಮಾರಾಟ|ammakalu|అమ్మకాలు|అమ్మాను|vyaparam|వ్యాపారం")
 MOST = _words("most|top|best|which|highest|jaasti|ಜಾಸ್ತಿ|ಹೆಚ್ಚು|ekkuva|ఎక్కువ|sabse|सबसे")
 # "how much Colgate is there", "Colgate eshtu ide", "Colgate kitna bacha": stock and price of one product
+# "how much should they pay?", "ಎಷ್ಟು ಆಯ್ತು?", "kitna dena hai": the bill for the customer at the counter
+BILL_HOW = _words("how much|what is the total|whats the total|what's the total|total|eshtu|yeshtu|estu|ಎಷ್ಟು|ಒಟ್ಟು|ottu|"
+                  "kitna|kitne|कितना|कितने|enta|entha|ఎంత|ఎంతా")
+BILL_WHAT = _words("pay|paid|to pay|give|bill|amount|aaytu|aaythu|ಆಯ್ತು|ಆಯಿತು|kodabeku|kodbeku|ಕೊಡಬೇಕು|ಕೊಡ್ಬೇಕು|ಕೊಡಲಿ|"
+                   "ಪೇ|ಬಿಲ್|ಒಟ್ಟು|dena|dena hai|देना|देने|देना है|hua|हुआ|bill hua|ivvali|ఇవ్వాలి|ఇవ్వాల|ayyindi|అయ్యింది|బిల్లు")
+
 QUESTION = _words("how much|how many|what is the price|price of|stock of|in stock|do i have|do we have|do you have|have you got|"
                   "is there|any|available|left|eshtu|estu|ಎಷ್ಟು|ideya|ಇದೆಯಾ|ideyaa|sigutta|ಸಿಗುತ್ತಾ|undaa|ఉందా|hai kya|है क्या|milega|मिलेगा|"
                   "ide|ಇದೆ|ಉಳಿದಿದೆ|entha|enta|ఎంత|ఎన్ని|undi|ఉంది|kitna|kitne|kitni|कितना|कितने|कितनी|bacha|bache|बचा|बचे")
@@ -282,6 +288,12 @@ SAY = {
                     "hi": "{name} ₹{price} में जोड़ूँ?"},
     "product_noprice": {"en": "What’s the selling price of {name}?", "kn": "{name} ಮಾರಾಟ ಬೆಲೆ ಎಷ್ಟು?",
                         "te": "{name} అమ్మకం ధర ఎంత?", "hi": "{name} किस दाम में बिकता है?"},
+    "bill": {"en": "This bill: {items}, ₹{t}.", "kn": "ಈ ಬಿಲ್: {items}, ₹{t}.", "te": "ఈ బిల్లు: {items}, ₹{t}.",
+             "hi": "यह बिल: {items}, ₹{t}."},
+    "no_bill": {"en": "No sale yet today. Tell me what they’re buying and I’ll add it up.",
+                "kn": "ಇವತ್ತು ಇನ್ನೂ ಮಾರಾಟ ಇಲ್ಲ. ಏನು ತಗೊಳ್ತಾರೆ ಹೇಳಿ, ನಾನು ಲೆಕ್ಕ ಹಾಕ್ತೀನಿ.",
+                "te": "ఈరోజు ఇంకా అమ్మకం లేదు. వాళ్ళు ఏమి తీసుకుంటున్నారో చెప్పండి, నేను లెక్క వేస్తాను.",
+                "hi": "आज अभी कोई बिक्री नहीं। बताइए क्या ले रहे हैं, मैं जोड़ दूँगा।"},
     "not_listed": {"en": "{name} isn’t on your list yet. To add it, say: new product {name}, price 40.",
                    "kn": "{name} ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ. ಸೇರಿಸಲು ಹೇಳಿ: ಹೊಸ ಐಟಂ {name}, ಬೆಲೆ 40.",
                    "te": "{name} జాబితాలో లేదు. జోడించడానికి చెప్పండి: కొత్త ఐటమ్ {name}, ధర 40.",

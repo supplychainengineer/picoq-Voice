@@ -90,6 +90,19 @@ def today(con, code: str) -> dict:
             "columns": ["bills", "sales", "profit"]}
 
 
+def bill(con, code: str) -> dict:
+    """The last sale recorded today: what the customer at the counter pays."""
+    day = db.now().date().isoformat()
+    row = con.execute("SELECT id, total FROM entries WHERE kind='sale' AND undone=0 AND substr(at,1,10)=? ORDER BY at DESC, id DESC LIMIT 1",
+                      (day,)).fetchone()
+    if not row:
+        return {"reply": lang.say("no_bill", code)}
+    items = con.execute("SELECT l.qty, p.name FROM lines l JOIN products p ON p.id=l.product_id WHERE l.entry_id=? ORDER BY l.id",
+                        (row["id"],)).fetchall()
+    said = ", ".join(f"{float(r['qty']):g} {r['name']}" for r in items[:3]) + (f" +{len(items) - 3}" if len(items) > 3 else "")
+    return {"reply": lang.say("bill", code, items=said, t=lang.rupees(row["total"])), "bill_total": row["total"]}
+
+
 EMPTY_SALES = {"revenue": 0, "bills": 0, "items": 0, "profit": 0}
 
 
