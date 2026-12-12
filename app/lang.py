@@ -86,7 +86,7 @@ TOTAL = _words("total|ottu|ಒಟ್ಟು|motham|mottam|మొత్తం|kul|
 AT = _words("at|@|each|rate|ge|ಗೆ|ki|ka|के|की|ku|కు|wala|wale|वाला|वाले|per")
 YES = _words("yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
 NO = _words("no|nope|illa|ಇಲ್ಲ|ledu|లేదు|vaddu|వద్దు|nahi|nahin|नहीं|बेकार")
-UNDO = _words("undo|cancel|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
+UNDO = _words("undo|cancel|delete|remove|galat|गलत|tappu|ತಪ್ಪು|తప్పు|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
 FILLER = _words("hi|hello|hey|namaste|namaskara|namaskaram|ನಮಸ್ಕಾರ|నమస్కారం|नमस्ते|thanks|please|","rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
                 "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
                 "pack|packet|packets|kg|g|gm|grams|ml|l|litre|liter|each|to|is|was|it|please|madam|sir|anna|akka|"
@@ -100,7 +100,39 @@ ASK = {
     "reorder": _words("reorder|re-order|order|tarisu|ತರಿಸು|tarisabeku|ತರಿಸಬೇಕು|teppinchu|తెప్పించు|konali|కొనాలి|"
                       "mangana|mangao|मँगाना|मंगाना|मँगाऊँ"),
     "today": _words("today|indu|ivattu|ಇಂದು|ಇವತ್ತು|eeroju|ee roju|ఈరోజు|ఈ రోజు|aaj|आज"),
+    "best": _words("best selling|best seller|best sellers|most sold|sold most|sold the most|top selling|top seller|fast moving|"
+                   "fast selling|jaasti maarata|ಜಾಸ್ತಿ ಮಾರಾಟ|ಹೆಚ್ಚು ಮಾರಾಟ|ekkuva ammudaindi|ఎక్కువ అమ్ముడైంది|ఎక్కువగా అమ్ముడైంది|"
+                   "sabse zyada bika|zyada bika|सबसे ज्यादा बिका|सबसे ज़्यादा बिका|ज़्यादा बिका|ज्यादा बिका"),
 }
+# running low: answered with the reorder list
+ASK["reorder"] |= _words("low|running out|run out|finishing|khatam|खत्म|ख़त्म|mugiyutte|ಮುಗಿಯುತ್ತೆ|ಮುಗಿತಾ ಇದೆ|"
+                         "aipotundi|అయిపోతుంది|అయిపోతున్నాయి|తక్కువగా ఉంది")
+# a sales summary for a stretch of days ("total sales yesterday", "profit this week")
+PERIOD = {
+    "yesterday": _words("yesterday|ninne|ನಿನ್ನೆ|ninna|నిన్న|kal|कल"),
+    "week": _words("week|weekly|vaara|ವಾರ|varam|వారం|hafta|hafte|हफ्ते|हफ़्ते|हफ्ता|हफ़्ता"),
+    "month": _words("month|monthly|tingalu|ತಿಂಗಳು|ತಿಂಗಳ|nela|నెల|mahina|mahine|महीने|महीना"),
+}
+SALES_WORDS = ASK["profit"] | _words("sales|sale|sell|sold|total|business|bills|bill|bikri|बिक्री|becha|बेचा|dhanda|धंधा|"
+                                     "vyapara|ವ್ಯಾಪಾರ|maarata|ಮಾರಾಟ|ammakalu|అమ్మకాలు|అమ్మాను|vyaparam|వ్యాపారం")
+MOST = _words("most|top|best|which|highest|jaasti|ಜಾಸ್ತಿ|ಹೆಚ್ಚು|ekkuva|ఎక్కువ|sabse|सबसे")
+# "how much Colgate is there", "Colgate eshtu ide", "Colgate kitna bacha": stock and price of one product
+QUESTION = _words("how much|how many|what is the price|price of|stock of|in stock|do i have|do we have|left|eshtu|estu|ಎಷ್ಟು|"
+                  "ide|ಇದೆ|ಉಳಿದಿದೆ|entha|enta|ఎంత|ఎన్ని|undi|ఉంది|kitna|kitne|kitni|कितना|कितने|कितनी|bacha|bache|बचा|बचे")
+QUESTION_FILLER = _words("how|much|many|what|whats|what's|is|are|there|the|price|of|stock|in|do|i|we|have|left|rate|"
+                         "eshtu|estu|ಎಷ್ಟು|ide|ಇದೆ|ಉಳಿದಿದೆ|bele|ಬೆಲೆ|entha|enta|ఎంత|ఎన్ని|undi|ఉంది|dhara|ధర|kitna|kitne|kitni|"
+                         "कितना|कितने|कितनी|bacha|bache|बचा|बचे|hai|है|hain|हैं|ka|का|ki|की|daam|दाम|keemat|कीमत|my|our|with|me")
+# udhaar / udri: who owes the shop. Not kept yet: said plainly, never answered with profit.
+CREDIT = _words("owe|owes|owed|credit|udhaar|udhar|उधार|udri|ಉದ್ರಿ|baaki|baki|ಬಾಕಿ|saala|ಸಾಲ|appu|అప్పు|khata|खाता")
+# "Lux price 40", "change Colgate rate to 115", "Lux bele nalavattu maadi"
+PRICE = _words("price|rate|bele|ಬೆಲೆ|dhara|ధర|vela|daam|दाम|keemat|कीमत|mrp")
+PRICE_FILLER = PRICE | _words("change|set|make|update|now|new|to|is|of|the|per|piece|each|maadi|ಮಾಡಿ|madi|cheyyi|చేయి|చెయ్యి|"
+                              "karo|करो|kar|कर|do|दो|rupees|rupee|rs|ರೂಪಾಯಿ|రూపాయలు|रुपये|रुपए|ge|ಗೆ|ki|ka|को|ko")
+# "add a new product Dettol soap price 45"
+NEW_PRODUCT = _words("new product|new item|add product|add item|add a product|add an item|add a new|hosa item|hosa product|"
+                     "ಹೊಸ ಐಟಂ|ಹೊಸ ಪ್ರಾಡಕ್ಟ್|kotha item|కొత్త ఐటమ్|కొత్త వస్తువు|naya item|naya product|नया आइटम|नया सामान|नया प्रोडक्ट")
+NEW_FILLER = PRICE_FILLER | _words("add|a|an|new|product|item|items|called|named|hosa|ಹೊಸ|ಐಟಂ|ಪ್ರಾಡಕ್ಟ್|kotha|కొత్త|ఐటమ్|వస్తువు|"
+                                   "naya|नया|आइटम|सामान|प्रोडक्ट|selling|sell|at|for|and")
 # small talk: answered warmly, then back to the shop
 CHAT = {
     "chat_how": _words("how are you|how r u|how are u|hegiddira|hegiddiri|ಹೇಗಿದ್ದೀರಾ|ಹೇಗಿದ್ದೀರಿ|ಹೇಗಿದ್ದೀಯಾ|chennagiddira|ಚೆನ್ನಾಗಿದ್ದೀರಾ|"
@@ -217,6 +249,40 @@ SAY = {
                  "kn": "ಕ್ಷಮಿಸಿ, ಅರ್ಥ ಆಗಲಿಲ್ಲ. “ಎರಡು ಕೋಲ್ಗೇಟ್, ಒಂದು ಲಕ್ಸ್” ಅಂತ ಮಾರಾಟ ಹೇಳಿ, ಅಥವಾ “ಇವತ್ತು ಲಾಭ ಎಷ್ಟು?” ಅಂತ ಕೇಳಿ.",
                  "te": "క్షమించండి, అర్థం కాలేదు. “రెండు కోల్గేట్, ఒక లక్స్” అని అమ్మకం చెప్పండి, లేదా “ఈరోజు లాభం ఎంత?” అని అడగండి.",
                  "hi": "माफ़ कीजिए, समझ नहीं आया. “दो कोलगेट, एक लक्स” जैसी बिक्री बताइए, या पूछिए “आज कितना मुनाफ़ा हुआ?”"},
+    "stock_of": {"en": "{name}: {stock} in stock, ₹{price} each. Sold {sold} in the last 30 days.",
+                 "kn": "{name}: {stock} ಸ್ಟಾಕ್ ಇದೆ, ಒಂದಕ್ಕೆ ₹{price}. ಕಳೆದ 30 ದಿನದಲ್ಲಿ {sold} ಮಾರಾಟ.",
+                 "te": "{name}: {stock} స్టాక్ ఉంది, ఒక్కొక్కటి ₹{price}. గత 30 రోజుల్లో {sold} అమ్ముడైంది.",
+                 "hi": "{name}: {stock} स्टॉक में है, ₹{price} का एक. पिछले 30 दिन में {sold} बिके."},
+    "days_left": {"en": " About {d} days left.", "kn": " ಸುಮಾರು {d} ದಿನಕ್ಕೆ ಸಾಕು.", "te": " సుమారు {d} రోజులకు సరిపోతుంది.",
+                  "hi": " लगभग {d} दिन का माल बचा है."},
+    "period": {"en": "{label}: ₹{s} sales, ₹{p} profit, {b} bills.", "kn": "{label}: ₹{s} ಮಾರಾಟ, ₹{p} ಲಾಭ, {b} ಬಿಲ್.",
+               "te": "{label}: ₹{s} అమ్మకాలు, ₹{p} లాభం, {b} బిల్లులు.", "hi": "{label}: ₹{s} बिक्री, ₹{p} मुनाफ़ा, {b} बिल."},
+    "yesterday": {"en": "Yesterday", "kn": "ನಿನ್ನೆ", "te": "నిన్న", "hi": "कल"},
+    "week": {"en": "Last 7 days", "kn": "ಕಳೆದ 7 ದಿನ", "te": "గత 7 రోజులు", "hi": "पिछले 7 दिन"},
+    "month": {"en": "Last 30 days", "kn": "ಕಳೆದ 30 ದಿನ", "te": "గత 30 రోజులు", "hi": "पिछले 30 दिन"},
+    "best": {"en": "{top} sold the most in 30 days: {q}.", "kn": "ಕಳೆದ 30 ದಿನದಲ್ಲಿ {top} ಹೆಚ್ಚು ಮಾರಾಟವಾಗಿದೆ: {q}.",
+             "te": "గత 30 రోజుల్లో {top} ఎక్కువగా అమ్ముడైంది: {q}.", "hi": "पिछले 30 दिन में {top} सबसे ज़्यादा बिका: {q}."},
+    "best_vs_profit": {"en": " But {earn} earned the most.", "kn": " ಆದರೆ {earn} ಹೆಚ್ಚು ಲಾಭ ಕೊಟ್ಟಿದೆ.",
+                       "te": " కానీ {earn} ఎక్కువ లాభం ఇచ్చింది.", "hi": " पर सबसे ज़्यादा मुनाफ़ा {earn} से हुआ."},
+    "credit": {"en": "I don’t keep udhaar (credit) yet. For now, tell me sales and stock.",
+               "kn": "ನಾನು ಇನ್ನೂ ಉದ್ರಿ ಲೆಕ್ಕ ಇಡುವುದಿಲ್ಲ. ಸದ್ಯಕ್ಕೆ ಮಾರಾಟ ಮತ್ತು ಸ್ಟಾಕ್ ಹೇಳಿ.",
+               "te": "నేను ఇంకా అప్పు లెక్కలు ఉంచను. ప్రస్తుతానికి అమ్మకాలు, స్టాక్ చెప్పండి.",
+               "hi": "मैं अभी उधार का हिसाब नहीं रखता. अभी के लिए बिक्री और माल बताइए."},
+    "price": {"en": "{name}: ₹{old} now. Change to ₹{new}?", "kn": "{name}: ಈಗ ₹{old}. ₹{new} ಮಾಡಲೇ?",
+              "te": "{name}: ఇప్పుడు ₹{old}. ₹{new} చేయనా?", "hi": "{name}: अभी ₹{old}. ₹{new} कर दूँ?"},
+    "price_saved": {"en": "{name} is now ₹{new}.", "kn": "{name} ಈಗ ₹{new}.", "te": "{name} ఇప్పుడు ₹{new}.", "hi": "{name} अब ₹{new}."},
+    "product_new": {"en": "Add {name} at ₹{price}?", "kn": "{name} ₹{price}ಕ್ಕೆ ಸೇರಿಸಲೇ?", "te": "{name} ₹{price}కి జోడించనా?",
+                    "hi": "{name} ₹{price} में जोड़ूँ?"},
+    "product_noprice": {"en": "What’s the selling price of {name}?", "kn": "{name} ಮಾರಾಟ ಬೆಲೆ ಎಷ್ಟು?",
+                        "te": "{name} అమ్మకం ధర ఎంత?", "hi": "{name} किस दाम में बिकता है?"},
+    "product_exists": {"en": "{name} is already on your list at ₹{price}.", "kn": "{name} ಈಗಾಗಲೇ ಪಟ್ಟಿಯಲ್ಲಿ ಇದೆ, ₹{price}.",
+                       "te": "{name} ఇప్పటికే జాబితాలో ఉంది, ₹{price}.", "hi": "{name} पहले से लिस्ट में है, ₹{price}."},
+    "product_added": {"en": "Added {name} at ₹{price}.", "kn": "{name} ₹{price}ಕ್ಕೆ ಸೇರಿಸಿದೆ.", "te": "{name} ₹{price}కి జోడించాను.",
+                      "hi": "{name} ₹{price} में जोड़ दिया."},
+    "warn_stock": {"en": " Only {stock} in stock: check the number.", "kn": " ಸ್ಟಾಕ್‌ನಲ್ಲಿ {stock} ಮಾತ್ರ ಇದೆ, ಸಂಖ್ಯೆ ನೋಡಿ.",
+                   "te": " స్టాక్‌లో {stock} మాత్రమే ఉంది, సంఖ్య చూడండి.", "hi": " स्टॉक में सिर्फ़ {stock} हैं, गिनती देख लीजिए."},
+    "warn_big": {"en": " That’s a lot: check the number.", "kn": " ತುಂಬಾ ಜಾಸ್ತಿ, ಸಂಖ್ಯೆ ನೋಡಿ.", "te": " చాలా ఎక్కువ, సంఖ్య చూడండి.",
+                 "hi": " बहुत ज़्यादा है, गिनती देख लीजिए."},
     "cancelled": {"en": "OK, not saved.", "kn": "ಸರಿ, ಸೇವ್ ಮಾಡಿಲ್ಲ.", "te": "సరే, సేవ్ చేయలేదు.", "hi": "ठीक है, सेव नहीं किया."},
 }
 

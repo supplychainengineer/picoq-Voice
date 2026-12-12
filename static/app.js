@@ -158,6 +158,7 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   if (out.intent === "sale" || out.intent === "stock_in") return entryCard(out);
   if (out.intent.startsWith("ask_")) return tableCard(out);
   if (out.intent === "clear") return dealCard(out);
+  if (out.intent === "price" || (out.intent === "new_product" && out.price)) return productCard(out);
   if (out.intent === "undo" && out.undone) refreshDashboard();
   bot(`<div class="reply">${esc(out.reply || "")}</div>`);
   speak(out.reply, out.lang, out.reply_en);
@@ -344,9 +345,9 @@ function undoTimer(box, entryId, code) {
 
 function tableCard(out) {
   const cols = out.columns || Object.keys(out.table?.[0] || {});
-  const money = new Set(["sales", "profit", "locked", "profit_30d"]);
+  const money = new Set(["sales", "profit", "locked", "profit_30d", "price"]);
   const label = { name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
-    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills" };
+    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price" };
   const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}">${money.has(c) ? rs(r[c]) : esc(r[c])}</td>`).join("")}</tr>`).join("");
   bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
     ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}`);
@@ -397,6 +398,42 @@ function dealCard(out) {
   el.querySelector("[data-bundle]").onclick = () => publish(true);
   el.querySelector("[data-cancel]").onclick = cancel;
   const confirmation = { yes: () => publish(false), no: cancel };
+  pending = confirmation;
+  speak(out.reply, out.lang, out.reply_en);
+}
+
+// A price change ("Lux price 40") or a new product ("new item Vim bar price 10"): saved only on a tap or a spoken yes.
+function productCard(out) {
+  const isPrice = out.intent === "price";
+  const el = bot(`<div class="reply">${esc(out.reply)}</div>
+    <div class="table-wrap"><table class="lines"><tr><th>Item</th><th class="n">${isPrice ? "Was" : "Price"}</th>${isPrice ? '<th class="n">Now</th>' : ""}</tr>
+    <tr><td>${esc(out.name)}${isPrice && out.new <= out.cost ? `<span class="hint warn">below cost ${rs(out.cost)}</span>` : ""}</td>
+    <td class="n">${rs(isPrice ? out.old : out.price)}</td>${isPrice ? `<td class="n"><b>${rs(out.new)}</b></td>` : ""}</tr></table></div>
+    <div class="acts"><button class="go" data-save>${isPrice ? `Change to ${rs(out.new)}` : "Add product"}</button><button data-cancel>Cancel</button></div><div class="state" data-state></div>`);
+  let busy = false;
+  const box = el.querySelector("[data-state]"), controls = el.querySelector(".acts");
+  const close = () => { if (pending === confirmation) pending = null; controls.remove(); };
+  const save = async () => {
+    if (busy || !controls.isConnected) return;
+    busy = true;
+    controls.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try {
+      const r = isPrice
+        ? await api(`/api/products/${out.product_id}/price`, { price: out.new, lang: out.lang })
+        : await api("/api/products", { name: out.name, price: out.price, heard: out.heard || "", lang: out.lang });
+      close();
+      box.textContent = r.reply;
+      speak(r.reply, out.lang, r.reply_en);
+      refreshDashboard();
+    } catch (e) {
+      box.innerHTML = `<span class="warn">Couldn’t save: ${esc(e.message)}</span>`;
+      controls.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    } finally { busy = false; }
+  };
+  const cancel = () => { if (busy || !controls.isConnected) return; close(); box.textContent = "Not changed."; };
+  el.querySelector("[data-save]").onclick = save;
+  el.querySelector("[data-cancel]").onclick = cancel;
+  const confirmation = { yes: save, no: cancel };
   pending = confirmation;
   speak(out.reply, out.lang, out.reply_en);
 }

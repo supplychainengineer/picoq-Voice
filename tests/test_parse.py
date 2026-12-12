@@ -168,3 +168,63 @@ class Understanding(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OffScript(unittest.TestCase):
+    """What a visitor might say without a script: answered right, or said plainly that it isn't kept, never a wrong card."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = TestClient(app)
+        cls.c.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.c.__exit__(None, None, None)
+
+    def ask(self, text, code="en"):
+        return self.c.post("/api/understand", json={"text": text, "lang": code}).json()
+
+    def test_a_question_about_one_product_is_answered_not_made_a_sale(self):
+        for text, code in [("how much Colgate do I have", "en"), ("ಕೋಲ್ಗೇಟ್ ಎಷ್ಟು ಇದೆ", "kn"), ("Colgate kitna hai", "hi"),
+                           ("కోల్గేట్ ఎన్ని ఉన్నాయి", "te"), ("stock of colgate", "en"), ("what is the price of colgate", "en")]:
+            out = self.ask(text, code)
+            self.assertEqual(out["intent"], "ask_stock", text)
+            self.assertEqual(out["table"][0]["name"], "Colgate Charcoal 240g", text)
+
+    def test_sales_for_yesterday_a_week_or_a_month(self):
+        self.assertEqual(self.ask("total sales yesterday")["reply"].split(":")[0], "Yesterday")
+        self.assertEqual(self.ask("what's my profit this week")["reply"].split(":")[0], "Last 7 days")
+        self.assertEqual(self.ask("pichle mahine kitna munafa hua", "hi")["intent"], "ask_period")
+        self.assertEqual(self.ask("ನಿನ್ನೆ ಲಾಭ ಎಷ್ಟು", "kn")["intent"], "ask_period")
+        self.assertEqual(self.ask("What made me the most money this month?")["intent"], "ask_profit")   # a ranking, not a total
+
+    def test_best_seller_and_running_low(self):
+        self.assertEqual(self.ask("best selling item")["intent"], "ask_best")
+        for text in ("which items are low on stock", "kya khatam hone wala hai", "what do I have to reorder"):
+            self.assertEqual(self.ask(text)["intent"], "ask_reorder", text)
+
+    def test_credit_is_never_recorded_as_a_sale(self):
+        for text in ("who owes me money", "I gave 2 kg rice on credit to Ramesh", "Ramesh 200 udri"):
+            self.assertEqual(self.ask(text)["intent"], "credit", text)
+
+    def test_price_change_is_a_draft_until_saved(self):
+        out = self.ask("change price of Lux to 40")
+        self.assertEqual((out["intent"], out["name"], out["old"], out["new"]), ("price", "Lux Soap 75g", 35, 40))
+        self.assertEqual(self.ask("Lux bele nalavattu maadi", "kn")["new"], 40)
+        self.assertEqual(self.ask("2 colgate price 220")["intent"], "sale")            # two numbers: still a sale
+        r = self.c.post(f"/api/products/{out['product_id']}/price", json={"price": 40}).json()
+        self.assertEqual(r["reply"], "Lux Soap is now ₹40.")
+        self.assertEqual(self.ask("1 lux")["total"], 40)
+        self.c.post(f"/api/products/{out['product_id']}/price", json={"price": 35})
+
+    def test_new_product_or_already_listed(self):
+        self.assertEqual(self.ask("new item Vim bar price 10")["intent"], "product_exists")
+        self.assertEqual(self.ask("add a new product Good Day biscuit price 30")["intent"], "product_exists")
+        out = self.ask("add a new product Hide and Seek price 30")
+        self.assertEqual((out["intent"], out["name"], out["price"]), ("new_product", "Hide And Seek", 30))
+
+    def test_undo_words_and_impossible_numbers(self):
+        self.assertEqual(self.ask("delete the last sale")["intent"], "undo")
+        self.assertEqual(self.ask("0 colgate")["intent"], "unclear")
+        self.assertIn("check the number", self.ask("1000000 lux")["reply"])

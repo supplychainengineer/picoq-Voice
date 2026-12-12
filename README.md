@@ -28,7 +28,17 @@ Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by d
 | `What's stuck?` / `ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ` | Items unsold for 21 days and the cash locked in them. |
 | `What should I reorder?` | High-profit items with under 7 days of stock left, with a quantity for 14 days. |
 | `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap. |
-| `cancel the last one` / `hindakke` / `venakki` / `wapas` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
+| `cancel the last one` / `hindakke` / `venakki` / `wapas` / `delete the last sale` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
+| `How much Colgate do I have?` / `ಕೋಲ್ಗೇಟ್ ಎಷ್ಟು ಇದೆ` / `Colgate kitna hai` / `కోల్గేట్ ఎన్ని ఉన్నాయి` | Stock, price, what sold in 30 days and how many days the stock lasts. Never turned into a sale. |
+| `Total sales yesterday` / `profit this week` / `ನಿನ್ನೆ ಲಾಭ ಎಷ್ಟು` / `pichle mahine kitna munafa` | Sales, profit and bills for yesterday, the last 7 days or the last 30 days. |
+| `Best selling item?` | What sold the most, and whether that's also what earned the most. |
+| `What's running low?` / `kya khatam hone wala hai` | The reorder list. |
+| `Lux price 40` / `Lux bele nalavattu maadi` / `Colgate ka daam 215 karo` | A price change card (*₹35 now, change to ₹40?*), warned if below cost. Saved only on a tap or *yes*. |
+| `Add a new product Hide and Seek price 30` | A new product card; if it's already on the list (*Good Day biscuit*), Picoq says so instead. |
+| `Who owes me money?` / `Ramesh 200 udri` | Says plainly that udhaar (credit) isn't kept yet, rather than guessing. |
+
+Numbers that can't be right are caught: `0 Colgate` is asked again, and selling more than is on the shelf
+(*1000000 Lux*) shows the card with *Only 125 in stock: check the number.*
 
 Every reply is shown and **spoken** in the language used. Browsers usually have English and Hindi voices but no Kannada or Telugu voice: without `SARVAM_API_KEY`, those replies are spoken in English (and shown in Kannada or Telugu). With the key, Sarvam speaks them in Kannada and Telugu.
 
