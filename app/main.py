@@ -89,14 +89,26 @@ def understand(h: Heard):
             if better:
                 return better
         kind = out["intent"]
-        if kind.startswith("ask_"):
-            out.update(getattr(insights, kind[4:])(con, code))
-        elif kind == "clear":
-            out.update(insights.clear(con, code, parse.category_of(h.text)))
-        elif kind == "undo":
+        if kind == "undo":
             out.update(_undo(con, None, code))
+        else:
+            out.update(_answer(con, h.text, out, code))
         out["reply_en"] = _english(con, h.text, out)
         return out
+
+
+def _answer(con, text: str, out: dict, code: str) -> dict:
+    """The answer to a question (or the deal for 'clear'), in the given language. Nothing is saved."""
+    kind = out["intent"]
+    if kind == "ask_stock":
+        return insights.stock_of(con, code, out["product_id"])
+    if kind == "ask_period":
+        return insights.period(con, code, out["period"])
+    if kind.startswith("ask_"):
+        return getattr(insights, kind[4:])(con, code)
+    if kind == "clear":
+        return insights.clear(con, code, parse.category_of(text))
+    return {}
 
 
 def _english(con, text: str, out: dict) -> str:
@@ -107,10 +119,7 @@ def _english(con, text: str, out: dict) -> str:
     if kind == "undo":
         return lang.say("undone" if out.get("undone") else "nothing_to_undo", "en")
     en = _understand(con, text, "en")
-    if kind.startswith("ask_"):
-        en.update(getattr(insights, kind[4:])(con, "en"))
-    elif kind == "clear":
-        en.update(insights.clear(con, "en", parse.category_of(text)))
+    en.update(_answer(con, text, en, "en"))
     return en.get("reply", "")
 
 
@@ -229,6 +238,7 @@ class NewProduct(BaseModel):
     cost: float | None = Field(default=None, gt=0)
     category: str = "other"
     heard: str = ""
+    lang: str = "en"
 
 
 @app.post("/api/products")
@@ -241,7 +251,27 @@ def add_product(n: NewProduct):
             raise HTTPException(409, f"{n.name} already exists")
         for a in {n.name.casefold().strip(), parse._norm(n.heard)} - {""}:
             con.execute("INSERT OR IGNORE INTO aliases(product_id,alias,learnt) VALUES(?,?,1)", (pid, a))
-        return {"id": pid, "name": n.name.strip()}
+        name, price = n.name.strip(), lang.rupees(n.price)
+        return {"id": pid, "name": name, "reply": lang.say("product_added", n.lang, name=name, price=price),
+                "reply_en": lang.say("product_added", "en", name=name, price=price)}
+
+
+class PriceChange(BaseModel):
+    price: float = Field(gt=0, le=100000)
+    lang: str = "en"
+
+
+@app.post("/api/products/{product_id}/price")
+def change_price(product_id: int, c: PriceChange):
+    """A price the owner confirmed ('Lux price 40', then yes). Past sales keep the price they were sold at."""
+    with db.connect() as con:
+        row = con.execute("SELECT name FROM products WHERE id=?", (product_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "No such product")
+        con.execute("UPDATE products SET price=? WHERE id=?", (c.price, product_id))
+        name = parse._short(row["name"])
+        return {"id": product_id, "price": c.price, "reply": lang.say("price_saved", c.lang, name=name, new=lang.rupees(c.price)),
+                "reply_en": lang.say("price_saved", "en", name=name, new=lang.rupees(c.price))}
 
 
 @app.get("/api/products")

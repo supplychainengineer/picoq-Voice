@@ -186,3 +186,48 @@ def publish(con, title: str, price: float, ids: list[int]) -> dict:
 
 def deals(con) -> list[dict]:
     return [dict(r) for r in con.execute("SELECT * FROM deals ORDER BY id DESC LIMIT 20")]
+
+
+def stock_of(con, code: str, product_id: int) -> dict:
+    """'how much Colgate do I have': stock, price, what sold in 30 days and how long the stock lasts."""
+    p = next(x for x in db.products(con) if x["id"] == product_id)
+    sold = _sales(con, WINDOW_DAYS).get(product_id, {}).get("qty") or 0
+    reply = lang.say("stock_of", code, name=_short(p["name"]), stock=f"{p['stock']:g}", price=lang.rupees(p["price"]), sold=f"{sold:g}")
+    days_left = round(p["stock"] / (sold / WINDOW_DAYS)) if sold else None
+    if days_left is not None and p["stock"] > 0:
+        reply += lang.say("days_left", code, d=days_left)
+    return {"reply": reply, "columns": ["name", "stock", "price", "qty", "days_left"],
+            "table": [{"name": p["name"], "stock": p["stock"], "price": p["price"], "qty": sold,
+                       "days_left": days_left if days_left is not None else "-"}]}
+
+
+PERIOD_DAYS = {"yesterday": 1, "week": 7, "month": 30}
+
+
+def period(con, code: str, which: str) -> dict:
+    """Sales, profit and bills for yesterday, the last 7 days or the last 30 days (today included in 7 and 30)."""
+    today = db.now().date()
+    if which == "yesterday":
+        start, end = today - timedelta(days=1), today
+    else:
+        start, end = today - timedelta(days=PERIOD_DAYS[which] - 1), today + timedelta(days=1)
+    days = _daily_sales(con, start, end).values()
+    s, p, b = (sum(d[k] for d in days) for k in ("revenue", "profit", "bills"))
+    return {"reply": lang.say("period", code, label=lang.say(which, code), s=lang.rupees(s), p=lang.rupees(p), b=b),
+            "table": [{"bills": b, "sales": round(s), "profit": round(p)}], "columns": ["bills", "sales", "profit"]}
+
+
+def best(con, code: str) -> dict:
+    """What sold the most (by count) in 30 days, and whether that's also what earned the most."""
+    sold = _sales(con, WINDOW_DAYS)
+    if not sold:
+        return {"reply": lang.say("today", code, s=0, p=0, b=0), "table": []}
+    names = {p["id"]: p["name"] for p in db.products(con)}
+    rows = sorted(sold.values(), key=lambda r: -r["qty"])
+    top, earner = rows[0], max(sold.values(), key=lambda r: r["profit"])
+    reply = lang.say("best", code, top=_short(names[top["pid"]]), q=f"{top['qty']:g}")
+    if earner["pid"] != top["pid"]:
+        reply += lang.say("best_vs_profit", code, earn=_short(names[earner["pid"]]))
+    return {"reply": reply, "columns": ["name", "qty", "sales", "profit"],
+            "table": [{"name": names[r["pid"]], "qty": r["qty"], "sales": round(r["sales"]), "profit": round(r["profit"])}
+                      for r in rows[:5]]}

@@ -89,14 +89,59 @@ def intent(text: str) -> str:
                     rest = rest.replace(" " + w + " ", " ")
                 if not any(lang.number(x) is not None for x in rest.split()):
                     return kind
+    if _has(t, lang.CREDIT):          # udhaar isn't kept yet: say so, never record it as a sale
+        return "credit"
+    english_q = bool(toks & {"i", "you", "we", "what", "how", "should", "did"})   # "what do I ..." : "do" isn't two
+    numbers = any(lang.number(x) is not None for x in toks if not (english_q and x == "do"))
+    if not numbers:
+        if _has(t, lang.ASK["best"]):
+            return "ask_best"
+        if period_of(t) and _has(t, lang.SALES_WORDS) and not _has(t, lang.MOST):
+            return "ask_period"
     for kind in ("profit", "stuck", "reorder", "today"):
-        if _has(t, lang.ASK[kind]) and not any(lang.number(x) for x in toks):
+        if _has(t, lang.ASK[kind]) and not numbers:
             return "ask_" + kind
     if _has(t, lang.CLEAR):
         return "clear"
     if _has(t, lang.STOCK_IN):
         return "stock_in"
+    if _has(t, lang.NEW_PRODUCT):
+        return "new_product"
+    if _has(t, lang.PRICE) and _number_runs(t.split()) == 1:
+        return "price"
     return "sale"
+
+
+def period_of(text: str) -> str | None:
+    t = _norm(text)
+    return next((p for p, words in lang.PERIOD.items() if _has(t, words)), None)
+
+
+def _number_runs(toks: list[str]) -> int:
+    """How many separate numbers were said: "Lux price nalavattu" is one, "2 Colgate price 220" is two."""
+    runs, inside = 0, False
+    for x in toks:
+        is_num = lang.number(x) is not None or x == "₹"
+        runs += is_num and not inside
+        inside = is_num
+    return runs
+
+
+def _value_and_words(text: str, drop: set[str]) -> tuple[float | None, str]:
+    """The one number said, and the remaining words (without the command words in `drop`)."""
+    toks = [x for x in _tokens(text) if x != ","]
+    nums = [lang.number(x) for x in toks if lang.number(x) is not None]
+    words = " ".join(x for x in toks if lang.number(x) is None and x != "₹" and x not in drop)
+    return (lang.combine(nums) if nums else None), words
+
+
+def _product_question(text: str, by_id: dict, aliases) -> dict | None:
+    """'how much Colgate do I have' -> the product, when one is named clearly."""
+    toks = [x for x in _tokens(text) if x != "," and x not in lang.QUESTION_FILLER and x not in lang.FILLER]
+    if not toks:
+        return None
+    m = match(" ".join(toks), aliases, by_id)
+    return by_id[m["product"]["id"]] if m["status"] == "matched" else None
 
 
 def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
@@ -170,14 +215,30 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     code = lang_code if lang_code in ("kn", "te", "hi", "en") else lang.detect_lang(text)
     kind = intent(text)
     out = {"intent": kind, "lang": code, "heard": text.strip()}
-    if kind.startswith("chat_"):
+    if kind.startswith("chat_") or kind == "credit":
         out["reply"] = lang.say(kind, code)
         return out
+    by_id = {p["id"]: p for p in products}
+    if kind == "ask_period":
+        out["period"] = period_of(text)
+    if kind == "price":
+        return _price(out, text, by_id, aliases, code)
+    if kind == "new_product":
+        return _new_product(out, text, by_id, aliases, code)
+    # a question about one product ("how much Colgate do I have": "do" here isn't Hindi for two)
+    if kind in ("sale", "stock_in") and _has(text, lang.QUESTION) and not any(
+            lang.number(x) is not None for x in _tokens(text) if x not in lang.QUESTION_FILLER):
+        p = _product_question(text, by_id, aliases)
+        if p:
+            out.update(intent="ask_stock", product_id=p["id"])
+            return out
     if kind not in ("sale", "stock_in"):
         return out
-    by_id = {p["id"]: p for p in products}
     items, extra = groups(text, kind)
     if not items:
+        out.update(intent="unclear", reply=lang.say("again", code))
+        return out
+    if any(it["qty"] <= 0 for it in items):     # "0 Colgate": nothing to record, ask again
         out.update(intent="unclear", reply=lang.say("again", code))
         return out
     lines = []
@@ -212,6 +273,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         out["reply"] = (lang.say("stock_in", code, qty=_n(l["qty"]), name=_short(l["name"]), cost=_n(l["unit_cost"]))
                         if l.get("unit_cost") else lang.say("stock_in_nocost", code, qty=_n(l["qty"]), name=_short(l["name"])))
         out["total"] = sum(l["qty"] * (l.get("unit_cost") or 0) for l in lines)
+        if any(l["qty"] > 5000 for l in lines):
+            out["warning"] = lang.say("warn_big", code)
+            out["reply"] += out["warning"]
         return out
     calc = sum(l["qty"] * l["unit_price"] for l in lines)
     out["total"] = calc
@@ -221,6 +285,43 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         out["reply"] = lang.say("mismatch", code, calc=lang.rupees(calc), said=lang.rupees(said))
     else:
         out["reply"] = lang.say("sale", code, total=lang.rupees(calc))
+    over = next((l for l in lines if l["qty"] > by_id[l["product_id"]]["stock"]), None)
+    if over:   # more than the shelf holds: usually a misheard number ("ten" for "two"); still the owner's call
+        out["warning"] = lang.say("warn_stock", code, stock=_n(by_id[over["product_id"]]["stock"]))
+        out["reply"] += out["warning"]
+    return out
+
+
+def _price(out: dict, text: str, by_id: dict, aliases, code: str) -> dict:
+    """'change price of Lux to 40' -> a draft price change for one product (saved only on a yes)."""
+    value, words = _value_and_words(text, lang.PRICE_FILLER | lang.FILLER)
+    m = match(words, aliases, by_id) if words else {"status": "unknown", "options": []}
+    if not value or value > 100000 or m["status"] != "matched":
+        out.update(intent="unclear", reply=lang.say("again", code))
+        return out
+    p = by_id[m["product"]["id"]]
+    out.update(product_id=p["id"], name=p["name"], old=p["price"], new=value, cost=p["cost"],
+               reply=lang.say("price", code, name=_short(p["name"]), old=lang.rupees(p["price"]), new=lang.rupees(value)))
+    return out
+
+
+def _new_product(out: dict, text: str, by_id: dict, aliases, code: str) -> dict:
+    """'add a new product Dettol soap price 45' -> a draft product, unless it's already on the list."""
+    value, words = _value_and_words(text, (lang.NEW_FILLER | lang.FILLER) - {"and"})
+    words = re.sub(r"^(and )+|( and)+$", "", words).strip()      # "Hide and Seek" keeps its "and"
+    if not words:
+        out.update(intent="unclear", reply=lang.say("again", code))
+        return out
+    top = (match(words, aliases, by_id)["options"] or [None])[0]
+    if top and top["score"] >= 0.9:            # "Good Day biscuit" is the Good Day already listed
+        p = by_id[top["id"]]
+        out.update(intent="product_exists", product_id=p["id"],
+                   reply=lang.say("product_exists", code, name=p["name"], price=lang.rupees(p["price"])))
+        return out
+    name = " ".join(w[:1].upper() + w[1:] for w in words.split())
+    out.update(name=name, price=value, heard=words,
+               reply=lang.say("product_new", code, name=name, price=lang.rupees(value)) if value
+               else lang.say("product_noprice", code, name=name))
     return out
 
 
