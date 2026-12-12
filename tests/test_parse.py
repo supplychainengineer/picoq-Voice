@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 os.environ["PICOQ_DB"] = tempfile.mkdtemp() + "/t.db"
 
@@ -273,7 +274,7 @@ class NearMe(unittest.TestCase):
         self.assertEqual(self.mcp("initialize", {"protocolVersion": "2025-06-18"})["serverInfo"]["name"], "picoq-gowribidanur")
         self.assertEqual(self.c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code, 202)
         tools = {t["name"]: t for t in self.mcp("tools/list")["tools"]}
-        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "shop_deals"})
+        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "search", "fetch", "shop_deals"})
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools.values()))
         near = self.mcp("tools/call", {"name": "find_shops_near", "arguments": {"near": "KSRTC Bus Stand", "type": "milk", "limit": 2}})
         self.assertEqual(near["structuredContent"]["shops"][0]["name"], "Nandini Parlour, KSRTC Bus Stand")
@@ -563,3 +564,61 @@ class AgentsSeeTheShop(unittest.TestCase):
         self.assertIn("open_now", out)
         self.assertIn("availability", out["products"][0])
         self.assertEqual(out["page"], "https://picoq.shop/store")
+
+
+class StoreSubdomain(unittest.TestCase):
+    """store.picoq.si: only the public shop is served there, ChatGPT-style search/fetch work, and changes ping IndexNow."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.env = mock.patch.dict(os.environ, {"PICOQ_PUBLIC_URL": "https://store.picoq.si", "INDEXNOW_KEY": "abc123def456"})
+        cls.env.start()
+        cls.c = TestClient(app)
+        cls.store = TestClient(app, base_url="https://store.picoq.si")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+
+    def test_public_address_serves_only_the_store(self):
+        home = self.store.get("/")
+        self.assertIn('<script type="application/ld+json">', home.text)
+        self.assertIn('href="https://store.picoq.si/store"', home.text)
+        for path in ("/api/dashboard", "/api/products", "/static/app.js", "/api/insights/profit"):
+            self.assertEqual(self.store.get(path).status_code, 404, path)
+        self.assertEqual(self.store.post("/api/shop", json={"open": False}).status_code, 404)
+        self.assertEqual(self.store.get("/store.json").status_code, 200)
+        self.assertEqual(self.store.get("/robots.txt").text.splitlines()[:2], ["User-agent: *", "Allow: /"])
+        self.assertEqual(self.store.get("/abc123def456.txt").text, "abc123def456")
+        self.assertEqual(self.store.get("/wrong.txt").status_code, 404)
+        self.assertIn("<lastmod>", self.store.get("/sitemap.xml").text)
+        # the owner's own address still has everything
+        self.assertEqual(self.c.get("/api/dashboard").status_code, 200)
+        self.assertIn("Disallow: /api/", self.c.get("/robots.txt").text)
+
+    def test_search_and_fetch_for_chatgpt(self):
+        def call(name, args):
+            return self.store.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                 "params": {"name": name, "arguments": args}}).json()["result"]["structuredContent"]
+        hits = call("search", {"query": "maggi noodles"})["results"]
+        self.assertTrue(hits[0]["id"].startswith("product:Maggi"))
+        item = call("fetch", {"id": hits[0]["id"]})
+        self.assertIn("₹", item["text"])
+        self.assertIn(item["metadata"]["availability"], {"in_stock", "few_left", "out_of_stock"})
+        self.assertNotIn("cost", json.dumps(item))
+
+    def test_owner_changes_ping_search_engines_once_per_window(self):
+        from app import storefront
+        with mock.patch.object(storefront.threading, "Timer") as timer:
+            storefront._ping["timer"] = None
+            self.c.post("/api/shop", json={"open": True})
+            self.c.post("/api/shop", json={"open": True})
+            self.c.post("/api/understand", json={"text": "1 Maggi", "lang": "en"})
+        self.assertEqual(timer.call_count, 1)                     # throttled, and asking questions isn't a change
+        storefront._ping["timer"] = None
+        with mock.patch.object(storefront.urllib.request, "urlopen") as sent:
+            storefront._send_ping()
+        body = json.loads(sent.call_args[0][0].data)
+        self.assertEqual((body["host"], body["key"]), ("store.picoq.si", "abc123def456"))
+        self.assertIn("https://store.picoq.si/store", body["urlList"])

@@ -1098,6 +1098,7 @@ async function loadShop() {
     const s = await api("/api/shop");
     renderShop(s.open);
     if (s.name) $("shop-name").textContent = s.name;
+    if (s.page) { $("store-link").href = s.page; $("store-link").textContent = s.page.replace(/^https?:\/\//, ""); }
   } catch { /* keeps the last state shown */ }
 }
 shopButton.addEventListener("click", async () => {

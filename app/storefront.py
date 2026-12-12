@@ -1,7 +1,8 @@
 """The shop as AI agents and AI search see it: a live catalogue (prices, what's in stock, open or closed) built from the
 same records the owner keeps by voice. Served at /store (a page with schema.org data that AI search can read), /store.json,
-/llms.txt and /sitemap.xml. picoq.shop forwards these paths here, so the page lives at picoq.shop/store without a link
-from the home page.
+/llms.txt and /sitemap.xml. Point a subdomain (e.g. store.picoq.si) at this app and set PICOQ_PUBLIC_URL to it: on that
+address only these public pages and /mcp are served, with the store at "/". With INDEXNOW_KEY set, every change to stock,
+prices, deals or open/closed tells Bing and other IndexNow engines (throttled to one ping per 10 minutes).
 
 Only what a customer at the counter could see is shared: selling price, in stock / only a few left / out of stock,
 open or closed, deals. Never cost, margin, profit, exact stock counts or customers.
@@ -9,8 +10,13 @@ open or closed, deals. Never cost, margin, profit, exact stock counts or custome
 import html
 import json
 import os
+import threading
+import time
+import urllib.request
+from email.utils import format_datetime
+from urllib.parse import urlparse
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 from . import db, insights, nearby
@@ -22,6 +28,60 @@ LIVE = {"Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*"}
 
 def public_url() -> str:
     return os.environ.get("PICOQ_PUBLIC_URL", "https://picoq.shop").rstrip("/")
+
+
+def public_host() -> str:
+    return (urlparse(public_url()).hostname or "").lower()
+
+
+# On the public address (e.g. store.picoq.si) only the shop's public face is served: the owner's screens and API are not.
+PUBLIC_PATHS = {"/", "/store", "/store.json", "/mcp", "/llms.txt", "/sitemap.xml", "/robots.txt"}
+
+
+def is_public_host(request: Request) -> bool:
+    host = (request.headers.get("host") or "").split(":")[0].lower()
+    return bool(host) and host == public_host()
+
+
+def allowed_on_public_host(path: str) -> bool:
+    key = os.environ.get("INDEXNOW_KEY", "")
+    return path in PUBLIC_PATHS or bool(key and path == f"/{key}.txt")
+
+
+# --- telling search engines the stock changed (IndexNow: Bing, which ChatGPT search reads, Yandex, Seznam...) -----------
+PING_EVERY = 600          # at most one ping per 10 minutes; a change inside the window is sent when it ends
+_ping = {"last": 0.0, "timer": None}
+_ping_lock = threading.Lock()
+
+
+def _send_ping() -> None:
+    key = os.environ.get("INDEXNOW_KEY", "")
+    with _ping_lock:
+        _ping["last"], _ping["timer"] = time.time(), None
+    if not key:
+        return
+    base = public_url()
+    body = json.dumps({"host": public_host(), "key": key, "keyLocation": f"{base}/{key}.txt",
+                       "urlList": [f"{base}/store", f"{base}/store.json", f"{base}/llms.txt"]}).encode()
+    req = urllib.request.Request("https://api.indexnow.org/indexnow", data=body,
+                                 headers={"Content-Type": "application/json; charset=utf-8"})
+    try:
+        urllib.request.urlopen(req, timeout=10).close()
+    except Exception:                       # a search engine being slow never affects the shop
+        pass
+
+
+def changed() -> None:
+    """Stock, prices, deals or open/closed changed: let search engines know (throttled, in the background)."""
+    if not os.environ.get("INDEXNOW_KEY"):
+        return
+    with _ping_lock:
+        if _ping["timer"] is not None:
+            return
+        wait = max(0.0, _ping["last"] + PING_EVERY - time.time())
+        _ping["timer"] = threading.Timer(wait, _send_ping)
+        _ping["timer"].daemon = True
+        _ping["timer"].start()
 
 
 def availability(stock: float) -> str:
@@ -79,6 +139,16 @@ def _when(iso: str | None) -> str:
     return t.strftime("%-d %b, %-I:%M %p IST").replace("AM", "am").replace("PM", "pm")
 
 
+def _live(c: dict) -> dict:
+    """Headers for a live page: never cached stale, and when the shop's data last changed."""
+    headers = dict(LIVE)
+    times = [t for t in (c.get("stock_updated_at"), c.get("open_changed_at")) if t]
+    if times:
+        from datetime import datetime
+        headers["Last-Modified"] = format_datetime(max(datetime.fromisoformat(t) for t in times).astimezone(), usegmt=False)
+    return headers
+
+
 LABEL = {"in_stock": "In stock", "few_left": "Only a few left", "out_of_stock": "Out of stock"}
 
 
@@ -86,7 +156,7 @@ LABEL = {"in_stock": "In stock", "few_left": "Only a few left", "out_of_stock": 
 def store_page():
     c = catalogue()
     e = html.escape
-    rows = "".join(f"<tr><td>{e(p['product'])}</td><td>{e(p['category'])}</td><td class=n>₹{p['price_rupees']:g}</td>"
+    rows = "".join(f"<tr id=\"{e(p['product'].replace(' ', '-'))}\"><td>{e(p['product'])}</td><td>{e(p['category'])}</td><td class=n>₹{p['price_rupees']:g}</td>"
                    f"<td class='{p['availability']}'>{LABEL[p['availability']]}</td></tr>" for p in c["products"])
     deals = "".join(f"<li>{e(d['deal'])}: ₹{d['price_rupees']:g}</li>" for d in c["deals"]) or "<li>No deals right now.</li>"
     ld = json.dumps(_json_ld(c), ensure_ascii=False).replace("</", "<\\/")
@@ -114,12 +184,13 @@ td:last-child{{white-space:nowrap}}.in_stock{{color:var(--ok)}}.few_left{{color:
 <table><thead><tr><th>Product</th><th>Type</th><th class=n>Price</th><th>Stock</th></tr></thead><tbody>{rows}</tbody></table>
 <p>For AI assistants: <a href="{public_url()}/store.json">store.json</a> · MCP connector at {public_url()}/mcp · <a href="{public_url()}/llms.txt">llms.txt</a></p>
 </main></body></html>"""
-    return HTMLResponse(page, headers=LIVE)
+    return HTMLResponse(page, headers=_live(c))
 
 
 @router.get("/store.json")
 def store_json(item: str = ""):
-    return JSONResponse(catalogue(item[:60]), headers=LIVE)
+    c = catalogue(item[:60])
+    return JSONResponse(c, headers=_live(c))
 
 
 @router.get("/llms.txt")
@@ -145,13 +216,29 @@ def llms_txt():
 @router.get("/sitemap.xml")
 def sitemap():
     base = public_url()
+    c = catalogue()
+    from datetime import datetime
+    times = [datetime.fromisoformat(t) for t in (c["stock_updated_at"], c["open_changed_at"]) if t]
+    lastmod = f"<lastmod>{max(times).isoformat(timespec='seconds')}</lastmod>" if times else ""
     xml = (f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-           f"<url><loc>{base}/</loc></url><url><loc>{base}/store</loc><changefreq>hourly</changefreq></url></urlset>")
+           f"<url><loc>{base}/store</loc>{lastmod}<changefreq>hourly</changefreq></url>"
+           f"<url><loc>{base}/store.json</loc>{lastmod}<changefreq>hourly</changefreq></url></urlset>")
     return Response(xml, media_type="application/xml", headers=LIVE)
 
 
 @router.get("/robots.txt")
-def robots():
-    """On the app's own address: the shop's public pages may be read; the owner's screens and API may not."""
+def robots(request: Request):
+    """On the public address everything served is public; on the app's own address only the shop pages may be read."""
+    if is_public_host(request):
+        return PlainTextResponse(f"User-agent: *\nAllow: /\n\nSitemap: {public_url()}/sitemap.xml\n")
     return PlainTextResponse(f"User-agent: *\nAllow: /store\nAllow: /llms.txt\nDisallow: /api/\nDisallow: /\n\n"
                              f"Sitemap: {public_url()}/sitemap.xml\n")
+
+
+@router.get("/{name}.txt")
+def indexnow_key(name: str):
+    """IndexNow proves the site is ours with a file named after the key, holding the key."""
+    key = os.environ.get("INDEXNOW_KEY", "")
+    if not key or name != key:
+        return Response(status_code=404)
+    return PlainTextResponse(key)

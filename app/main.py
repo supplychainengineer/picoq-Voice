@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -33,6 +33,23 @@ app = FastAPI(title="Picoq voice")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(agent.router)        # /mcp: the connector for AI assistants
 app.include_router(storefront.router)   # /store, /store.json, /llms.txt: the shop as AI agents and AI search see it
+
+
+@app.middleware("http")
+async def public_face(request: Request, call_next):
+    """On the store's public address only the public pages are served ("/" is the store). Changes made through the
+    owner's API let search engines know the shop's stock changed."""
+    if storefront.is_public_host(request):
+        if not storefront.allowed_on_public_host(request.url.path):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        if request.url.path == "/":
+            return storefront.store_page()
+        return await call_next(request)
+    response = await call_next(request)
+    if request.method == "POST" and request.url.path.startswith("/api/") and response.status_code < 400 \
+            and request.url.path not in ("/api/understand", "/api/stt", "/api/tts", "/api/bill", "/api/learn"):
+        storefront.changed()
+    return response
 
 
 @app.on_event("startup")
@@ -77,7 +94,7 @@ def shop_state():
     with db.connect() as con:
         row = con.execute("SELECT value, at FROM settings WHERE key='open'").fetchone()
     return {"open": row is None or row["value"] == "1", "at": row["at"] if row else None,
-            "name": nearby.own_shop()[0], "place": "Gowribidanur"}
+            "name": nearby.own_shop()[0], "place": "Gowribidanur", "page": f"{storefront.public_url()}/store"}
 
 
 @app.post("/api/shop")

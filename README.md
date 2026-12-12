@@ -131,6 +131,13 @@ The same records the owner keeps by voice are published, live, for AI assistants
 | `/mcp` | MCP connector (read-only, no key): `shop_products`, `shop_deals`, `find_shops_near` |
 | `/llms.txt`, `/sitemap.xml` | Pointers for AI crawlers |
 
-picoq.shop forwards these paths here (Netlify `_redirects` in the picoq.shop repo), so they live at `picoq.shop/store`
-without a link from its home page. Never shared: cost, margin, profit, exact stock counts, customers.
-Set `PICOQ_PUBLIC_URL` if the public address isn't `https://picoq.shop`.
+**Public address (e.g. `store.picoq.si`).** Point a subdomain at this app (Render → Custom Domains, a CNAME at the
+registrar) and set `PICOQ_PUBLIC_URL=https://store.picoq.si`. On that address only the public pages and `/mcp` are served,
+with the store at `/`; the owner's screens and `/api` answer 404. Never shared: cost, margin, profit, exact stock counts,
+customers.
+
+**Search engines hear about changes.** Set `INDEXNOW_KEY` (any 8–128 letters/digits; it's public by design) and every
+change to stock, prices, deals or open/closed pings IndexNow (Bing, which ChatGPT search uses, and others), at most once
+per 10 minutes. The key file is served at `/<key>.txt`.
+
+**ChatGPT and Claude connectors.** `/mcp` also has `search` and `fetch`, the pair ChatGPT connectors look for.
