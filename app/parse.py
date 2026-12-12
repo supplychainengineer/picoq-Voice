@@ -74,8 +74,8 @@ def intent(text: str) -> str:
     if not t:
         return "empty"
     toks = set(t.split())
-    if toks and toks <= lang.YES:
-        return "yes"
+    if toks and toks - {"it", "this", "that", "please"} and toks - {"it", "this", "that", "please"} <= lang.YES:
+        return "yes"                    # "haudu", "ಸೇರಿಸಿ", "add it"
     if toks and toks <= lang.NO:
         return "no"
     if _has(t, lang.UNDO) and len(toks) <= 5:
@@ -240,6 +240,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         return out
     items, extra = groups(text, kind)
     if not items:
+        said = [x for x in _tokens(text) if x not in lang.FILLER and x not in {",", "₹"}]
+        if said and all(lang.number(x) is not None for x in said):   # just a number: the price asked for, on screen
+            out["number"] = lang.combine([lang.number(x) for x in said])
         out.update(intent="unclear", reply=lang.say("again", code))
         return out
     if any(it["qty"] <= 0 for it in items):     # "0 Colgate": nothing to record, ask again
@@ -249,6 +252,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     for it in items:
         m = match(it["words"], aliases, by_id)
         line = {"qty": it["qty"], "heard": it["words"], "status": m["status"], "options": m["options"]}
+        if m["status"] != "matched":   # asked out loud if the owner says "add it" ("ಸೇರಿಸಿ")
+            line.update(ask_price=lang.say("product_noprice", code, name=it["words"]),
+                        ask_price_en=lang.say("product_noprice", "en", name=it["words"]))
         if m["status"] == "matched":
             p = by_id[m["product"]["id"]]
             line.update(product_id=p["id"], name=p["name"], score=m["product"]["score"])

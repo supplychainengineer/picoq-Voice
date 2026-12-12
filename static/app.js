@@ -150,8 +150,10 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   if (out.intent === "ignored") return;       // counter talk that wasn't a sale
   lastLang = out.lang || lastLang;
   me(text);
+  if (out.number != null && pending?.price?.(out.number)) return;   // the price for a new product, said out loud
   if (out.intent === "yes" || out.intent === "no") {
     if (pending?.[out.intent]) return pending[out.intent]();
+    if (out.intent === "yes" && pending?.addNew) return pending.addNew();   // "ಸೇರಿಸಿ": add the unknown item
     const message = pending ? "Review the highlighted items or total before saving." : "There’s no draft waiting for confirmation.";
     return bot(`<div class="reply">${message}</div>`);
   }
@@ -206,6 +208,12 @@ function entryCard(out) {
         : (CONFIRM[out.lang] || CONFIRM.en).replace("{t}", rs(state.total));
     }
     confirmation.yes = ready && !state.mismatch ? save : null;
+    const unknown = state.lines.findIndex((l) => l.status === "unknown");
+    confirmation.addNew = unknown < 0 ? null : () => {
+      el.querySelector(`[data-new][data-line="${unknown}"]`)?.click();
+      const l = state.lines[unknown];
+      if (l.ask_price) speak(l.ask_price, out.lang, l.ask_price_en);
+    };
   };
   const closeDraft = (label) => {
     phase = "done";
@@ -259,6 +267,14 @@ function entryCard(out) {
     el.querySelector("[data-state]").textContent = "No changes were made to stock.";
   };
   const confirmation = { yes: null, no: cancel };
+  // a price said while the new-product form is open fills it in and adds the product
+  confirmation.price = (n) => {
+    const f = el.querySelector("form.newform");
+    if (!f || !(n > 0)) return false;
+    f.querySelector('[name="price"]').value = n;
+    f.requestSubmit();
+    return true;
+  };
   el.addEventListener("click", async (ev) => {
     const b = ev.target.closest("button");
     if (!b || phase !== "draft" || correcting) return;
@@ -310,6 +326,10 @@ function entryCard(out) {
       Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: Number(d.price), score: 1,
         unit_cost: out.intent === "stock_in" ? (l.unit_cost || Number(d.cost) || null) : undefined });
       toast(`Added ${p.name}`); state.fixed = true; render();
+      if (confirmation.yes) {   // all items known now: read the total back, so "haudu" saves it
+        const t = rs(state.total);
+        speak((CONFIRM[out.lang] || CONFIRM.en).replace("{t}", t), out.lang, CONFIRM.en.replace("{t}", t));
+      }
       (el.querySelector("[data-save]") || el).focus();
       refreshDashboard();
     } catch (e) { toast(e.message); }

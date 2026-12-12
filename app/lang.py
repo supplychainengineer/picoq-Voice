@@ -84,12 +84,14 @@ PAYMENT = {"ಯುಪಿಐ": "UPI", "యూపీఐ": "UPI", "यूपीआ�
            "नकद": "cash", "कैश": "cash", "ಕ್ಯಾಶ್": "cash", "క్యాష్": "cash"}
 TOTAL = _words("total|ottu|ಒಟ್ಟು|motham|mottam|మొత్తం|kul|कुल|टोटल|ಟೋಟಲ್|టోటల్")
 AT = _words("at|@|each|rate|ge|ಗೆ|ki|ka|के|की|ku|కు|wala|wale|वाला|वाले|per")
-YES = _words("yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
+YES = _words("add|serisi|ಸೇರಿಸಿ|ಸೇರಿಸು|jodinchu|జోడించు|జోడించండి|jodo|jod|जोड़ो|जोड़|जोडो|"
+             "yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
 NO = _words("no|nope|illa|ಇಲ್ಲ|ledu|లేదు|vaddu|వద్దు|nahi|nahin|नहीं|बेकार")
 UNDO = _words("undo|cancel|delete|remove|galat|गलत|tappu|ತಪ್ಪು|తప్పు|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
 FILLER = _words("hi|hello|hey|namaste|namaskara|namaskaram|ನಮಸ್ಕಾರ|నమస్కారం|नमस्ते|thanks|please|","rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
                 "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
-                "pack|packet|packets|kg|g|gm|grams|ml|l|litre|liter|each|to|is|was|it|please|madam|sir|anna|akka|"
+                "pack|packet|packets|kg|kgs|kilo|kilos|g|gm|grams|ml|l|litre|liter|ಕೆಜಿ|ಕೇಜಿ|ಕಿಲೋ|ಕಿಲೊ|ಗ್ರಾಂ|ಲೀಟರ್|ಪ್ಯಾಕೆಟ್|"
+                "కేజీ|కేజి|కిలో|కిలోలు|గ్రాములు|లీటర్|ప్యాకెట్|किलो|केजी|ग्राम|लीटर|पैकेट|each|to|is|was|it|please|madam|sir|anna|akka|"
                 "bhaiya|ಅಣ್ಣ|అన్న|भैया|kodi|ಕೊಡಿ|ivvandi|ఇవ్వండి|dijiye|दीजिए|beku|ಬೇಕು|kavali|కావాలి|chahiye|चाहिए")
 
 # questions the owner asks (any one word, or phrase, is enough)

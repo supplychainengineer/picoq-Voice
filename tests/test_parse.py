@@ -284,3 +284,20 @@ class NearMe(unittest.TestCase):
         deals = self.mcp("tools/call", {"name": "shop_deals"})["structuredContent"]["deals"]
         self.assertEqual((deals[0]["deal"], deals[0]["price_rupees"]), ("Head & Shoulders 340ml", 429))
         self.assertEqual(self.c.get("/mcp").status_code, 405)
+
+
+class AddByVoice(unittest.TestCase):
+    """'ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ' -> not on the list -> 'ಸೇರಿಸಿ' opens the new product -> 'ನಲವತ್ತು' is its price."""
+
+    def test_unit_words_in_any_script_are_units_not_names(self):
+        for text in ("ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ", "రెండు కేజీ టమాట", "दो किलो टमाटर", "2 kg tomato"):
+            items, _ = parse.groups(text)
+            self.assertEqual((items[0]["qty"], len(items[0]["words"].split())), (2, 1), text)
+
+    def test_add_it_is_a_yes_and_a_spoken_price_is_a_number(self):
+        for text in ("ಸೇರಿಸಿ.", "add it", "జోడించండి", "जोड़ो", "haudu"):
+            self.assertEqual(parse.intent(text), "yes", text)
+        out = parse.understand("ನಲವತ್ತು", [], [], "kn")
+        self.assertEqual(out["number"], 40)
+        line = parse.understand("ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ", [], [], "kn")["lines"][0]
+        self.assertEqual(line["ask_price_en"], "What’s the selling price of ಟೊಮೆಟೊ?")
