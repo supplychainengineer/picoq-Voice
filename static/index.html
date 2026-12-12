@@ -19,6 +19,7 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v17h18M8 15l4-5 4 2 5-7m-4 0h4v4"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 11v9h16v-9M3 8l2-5h14l2 5v2a2 2 0 0 1-4 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2 2 0 0 1-4 0Zm0 0h18m-11 12v-5h4v5"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h0m4 0h0m4 0h0m4 0h0M6 14h0m12 0h0M9 14h6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
   <symbol id="i-language" viewBox="0 0 24 24"><path d="M3 5h12m-6-2v2m4 0c-1 5-4 8-9 11m2-7c2 3 4 5 7 6m1 6 4-10 4 10m-6.5-4h5"/></symbol>
@@ -35,7 +36,7 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--card)"/><circle cx="15" cy="17" r="2" fill="var(--card)"/></symbol>
 </svg>
-<a class="skip-link" href="#dashboard">Skip to overview</a>
+<a class="skip-link" href="#composer">Skip to voice assistant</a>
 <aside class="sidebar" id="sidebar">
   <div class="identity">
     <a class="brand" href="#dashboard" aria-label="Picoq overview">
@@ -177,6 +178,13 @@
     </div>
   </section>
 </main>
+<div class="dock" id="dock" hidden>
+  <p class="dock-live" id="dock-live" hidden aria-live="polite"></p>
+  <div class="dock-row">
+    <button class="dock-type" id="dock-type" type="button" aria-label="Type instead"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+    <button class="mic dock-mic" id="dock-mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="dock-note">Tap to talk</span></button>
+  </div>
+</div>
 <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

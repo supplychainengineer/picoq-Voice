@@ -53,10 +53,13 @@ viewResults.addEventListener("click", () => {
   showResponse(feed.querySelector(".bot:last-of-type") || $("workspace-title"));
 });
 
+const phone = window.matchMedia("(max-width: 790px)");
 function showResponse(el) {
   if (workspace.hidden) return;
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: "nearest" });
+  // on a phone the results are part of the page: bring the new card's top into view, under the header
+  const asked = el.previousElementSibling?.classList.contains("me") ? el.previousElementSibling : el;   // keep what was said in view too
+  (phone.matches ? asked : el).scrollIntoView({ block: phone.matches ? "start" : "nearest", behavior: phone.matches ? "smooth" : "auto" });
 }
 
 function me(text, grey) {
@@ -67,6 +70,19 @@ function me(text, grey) {
   el.className = "msg me";
   el.innerHTML = grey ? `<span class="grey">${esc(text)}</span>` : esc(text);
   feed.appendChild(el);
+  return el;
+}
+
+// shown straight away while Picoq works it out (a hard sentence can take Claude a few seconds)
+function thinking() {
+  const el = document.createElement("div");
+  el.className = "msg bot thinking";
+  el.setAttribute("role", "status");
+  el.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…';
+  feed.appendChild(el);
+  requestAnimationFrame(() => showResponse(el));
+  setMicState("thinking");
+  return { done: () => { el.remove(); setMicState(); } };
 }
 
 function bot(html) {
@@ -139,17 +155,21 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
     }
   }
   let out;
+  const mine = mode === "counter" ? null : me(text);   // counter talk shows only once it turns out to be a sale
+  const wait = mode === "counter" ? { done() {} } : thinking();
   try { out = await api("/api/understand", { text, lang: spokenLang, mode, ...(here || {}) }); }
   catch (e) {
-    me(text);
+    wait.done();
+    if (!mine) me(text);
     const down = e instanceof TypeError;   // the browser couldn't connect at all: the server isn't running
     return bot(down
       ? `<div class="reply warn">Picoq’s server isn’t answering.</div><span class="hint">In the terminal, run <b>docker compose up</b> in the picoq-Voice folder and keep that window open, then reload this page.</span>`
       : `<div class="reply warn">Picoq couldn’t answer: ${esc(e.message)}</div>`);
   }
-  if (out.intent === "ignored") return;       // counter talk that wasn't a sale
+  wait.done();
+  if (out.intent === "ignored") { mine?.remove(); return; }       // counter talk that wasn't a sale
   lastLang = out.lang || lastLang;
-  me(text);
+  if (!mine) me(text);
   if (out.number != null && pending?.price?.(out.number)) return;   // the price for a new product, said out loud
   if (out.intent === "yes" || out.intent === "no") {
     if (pending?.[out.intent]) return pending[out.intent]();
@@ -512,13 +532,27 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $("mic");
 let listening = false, rec = null, counterRec = null, speaking = false, media = null;
 
-function live(text) { const el = $("live"); el.hidden = !text; el.textContent = text || ""; }
-
-function showMic(on) {
-  mic.classList.toggle("on", on);
-  mic.setAttribute("aria-pressed", on);
-  $("micnote").textContent = on ? "Listening · tap to stop" : "Tap to talk";
+function live(text) {
+  const el = $("live"); el.hidden = !text; el.textContent = text || "";
+  const d = $("dock-live"); if (d) { d.hidden = !text; d.textContent = text || ""; }
 }
+
+// one place says what the mic is doing: idle, listening, Picoq thinking, Picoq speaking (hero button and phone dock)
+let micBusy = "";
+function setMicState(busy = "") {
+  micBusy = busy;
+  const label = busy === "thinking" ? "Thinking…" : busy === "speaking" ? "Speaking…"
+    : listening ? "Listening · tap to stop" : "Tap to talk";
+  for (const b of [mic, $("dock-mic")]) {
+    if (!b) continue;
+    b.classList.toggle("on", listening);
+    b.dataset.state = busy || (listening ? "listening" : "idle");
+    b.setAttribute("aria-pressed", listening);
+  }
+  $("micnote").textContent = phone.matches && label.startsWith("Listening") ? "Listening…" : label;   // room for the text box
+  const dn = $("dock-note"); if (dn) dn.textContent = label;
+}
+function showMic(on) { setMicState(micBusy); }
 
 function browserRec(mode) {
   const r = new Recognition();
@@ -622,6 +656,7 @@ function stopListening() {
 // pause the mic while Picoq speaks, then pick up again
 function speakingNow(on) {
   speaking = on;
+  setMicState(on ? "speaking" : "");
   for (const r of [rec, counterRec]) {
     if (!r) continue;
     if (on) { try { r.abort(); } catch {} }
@@ -630,6 +665,15 @@ function speakingNow(on) {
 }
 
 mic.addEventListener("click", () => (listening ? stopListening() : startListening()));
+
+// on a phone the hero scrolls away once results appear: a mic docked at the bottom stays in reach
+const dock = $("dock");
+$("dock-mic").addEventListener("click", () => (listening ? stopListening() : startListening()));
+$("dock-type").addEventListener("click", () => { $("composer").scrollIntoView({ behavior: "smooth", block: "start" }); $("text").focus({ preventScroll: true }); });
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([e]) => { dock.hidden = e.isIntersecting; }, { rootMargin: "-60px 0px 0px 0px" })
+    .observe(document.querySelector(".composer-controls"));
+}
 
 function stopCounter() {
   $("counter").checked = false;

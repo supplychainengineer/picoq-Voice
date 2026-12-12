@@ -332,3 +332,41 @@ section[id], main[id], .activity-panel { scroll-margin-top: 18px; }
 
 /* words heard so far, while the mic is listening */
 .live { margin: 10px 0 0; font-size: 15px; font-style: italic; color: var(--muted); min-height: 1.4em; }
+
+/* the mic's state, said in colour as well as words */
+.mic[data-state="listening"]::before, .mic[data-state="thinking"]::before, .mic[data-state="speaking"]::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: #d93f2b; }
+.mic[data-state="thinking"]::before { background: #6b7c72; animation: blink 0.9s infinite; }
+.mic[data-state="speaking"]::before { background: #1f7a4c; animation: blink 0.9s infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* Picoq working it out */
+.thinking { color: var(--muted); font-style: italic; display: flex; align-items: center; gap: 8px; width: auto; }
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1s infinite; }
+.dots i:nth-child(2) { animation-delay: 0.2s; }
+.dots i:nth-child(3) { animation-delay: 0.4s; }
+
+/* phone: a mic docked at the bottom while the hero is scrolled away */
+.dock { display: none; }
+@media (max-width: 790px) {
+  .dock:not([hidden]) { display: block; position: fixed; z-index: 4; left: 0; right: 0; bottom: 0;
+    padding: 8px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--bg) 30%); }
+  .dock-row { display: flex; gap: 8px; justify-content: center; }
+  .dock .mic { flex: 1; max-width: 340px; min-height: 52px; font-size: 16px; gap: 8px; }
+  .dock .mic .icon { width: 20px; height: 20px; }
+  .dock-type { width: 52px; min-height: 52px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; }
+  .dock-type .icon { width: 20px; height: 20px; }
+  .dock-live { margin: 0 auto 6px; max-width: 400px; padding: 8px 12px; border-radius: 9px; background: var(--card);
+    border: 1px solid var(--line); font-style: italic; color: var(--muted); text-align: center; }
+  .main { padding-bottom: 110px; }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* results are part of the page on a phone: no box scrolling inside the page */
+  #feed { max-height: none; overflow: visible; }
+  .msg { scroll-margin-top: 72px; }
+}
+@media (max-width: 560px) {
+  .mic { font-size: 13px; }
+  .mic .icon { width: 16px; height: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .dots i, .mic::before { animation: none !important; } }
