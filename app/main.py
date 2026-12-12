@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, db, insights, keys, lang, nearby, parse
+from . import agent, db, insights, keys, lang, nearby, parse, storefront
 
 
 def _load_env_file(path: Path) -> None:
@@ -31,7 +31,8 @@ _load_env_file(Path(__file__).resolve().parent.parent / ".env")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Picoq voice")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-app.include_router(agent.router)   # /mcp: the connector for AI assistants
+app.include_router(agent.router)        # /mcp: the connector for AI assistants
+app.include_router(storefront.router)   # /store, /store.json, /llms.txt: the shop as AI agents and AI search see it
 
 
 @app.on_event("startup")
@@ -72,7 +73,7 @@ class ShopState(BaseModel):
 
 @app.get("/api/shop")
 def shop_state():
-    """Is the shop open? Set by the owner in Picoq. Not yet shared with customers or other apps."""
+    """Is the shop open? Set by the owner in Picoq; AI assistants see it through /store and /mcp."""
     with db.connect() as con:
         row = con.execute("SELECT value, at FROM settings WHERE key='open'").fetchone()
     return {"open": row is None or row["value"] == "1", "at": row["at"] if row else None,
@@ -384,8 +385,9 @@ def change_price(product_id: int, c: PriceChange):
 
 @app.get("/api/products")
 def list_products():
+    """The products for the owner's screens. Cost stays on the server (saving a delivery without a cost uses it there)."""
     with db.connect() as con:
-        return {"products": db.products(con)}
+        return {"products": [{k: v for k, v in p.items() if k != "cost"} for p in db.products(con)]}
 
 
 # --- deals -----------------------------------------------------------------------------------------------------------

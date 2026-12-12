@@ -360,7 +360,7 @@ function entryCard(out) {
         const p = (await api("/api/products")).products.find((x) => x.id === Number(b.dataset.pick));
         if (!p) throw new Error("Product is no longer available.");
         const learnt = await api("/api/learn", { heard: l.heard, product_id: p.id, lang: out.lang });
-        Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: p.price, unit_cost: l.unit_cost ?? (out.intent === "stock_in" ? p.cost : undefined), score: 1 });
+        Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: p.price, unit_cost: l.unit_cost ?? undefined, score: 1 });   // no cost said: the server uses the current one
         toast(learnt.reply);
         state.fixed = true;
         render();
