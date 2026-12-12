@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f8f4">
+  <meta name="theme-color" content="#1d2b6b">
   <title>Picoq · Shop overview</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Tamma+2:wght@500;600;700;800&family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -41,12 +41,11 @@
   <div class="identity">
     <a class="brand" href="#dashboard" aria-label="Picoq overview">
       <span class="brand-mark"><svg class="icon"><use href="#i-pulse"/></svg></span>
-      <span>Picoq<small>VOICE FOR RETAIL</small></span>
+      <span>Picoq<small>Voice for kirana shops</small></span>
     </a>
     <button class="icon-button nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-controls="side-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
   <div class="side-content" id="side-content">
-    <span class="nav-caption">WORKSPACE</span>
     <nav class="side-nav" aria-label="Workspace">
       <a href="#dashboard" class="nav-link active" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
       <a href="#composer" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Voice assistant</a>
@@ -83,9 +82,8 @@
 
   <section class="hero" id="composer" aria-labelledby="voice-title">
     <div class="hero-content">
-      <div class="hero-label"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>VOICE ASSISTANT</div>
-      <h2 id="voice-title">What happened at your shop?</h2>
-      <p class="hero-description">Speak or type a sale, a stock delivery, or a question.</p>
+      <h2 id="voice-title"><span lang="kn">ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?</span><span class="en">What happened at the shop today?</span></h2>
+      <p class="hero-description">Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English.</p>
       <div class="composer-controls">
         <button id="mic" class="mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="micnote">Tap to talk</span></button>
         <form id="typed" class="typed">
