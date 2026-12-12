@@ -69,11 +69,16 @@ def _has(text: str, words: set[str]) -> bool:
     return any(f" {w} " in t or f" {w}s " in t or f" {w}es " in t for w in words)
 
 
+MISHEARD_YES = {"how do", "how du", "ho du", "how the", "who do", "hold you", "how to"}
+
+
 def intent(text: str) -> str:
     t = _norm(text)
     if not t:
         return "empty"
     toks = set(t.split())
+    if t in MISHEARD_YES:               # the browser hears "houdu" as "how do"
+        return "yes"
     if toks and toks - {"it", "this", "that", "please"} and toks - {"it", "this", "that", "please"} <= lang.YES:
         return "yes"                    # "haudu", "ಸೇರಿಸಿ", "add it"
     if toks and toks <= lang.NO:

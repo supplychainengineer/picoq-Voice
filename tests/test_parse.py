@@ -301,3 +301,83 @@ class AddByVoice(unittest.TestCase):
         self.assertEqual(out["number"], 40)
         line = parse.understand("ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ", [], [], "kn")["lines"][0]
         self.assertEqual(line["ask_price_en"], "What’s the selling price of ಟೊಮೆಟೊ?")
+
+
+class Conversational(unittest.TestCase):
+    """Rules first; anything they miss goes to Claude (mocked here), which only says what was meant."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(app)
+
+    def ask(self, text, code="kn"):
+        r = self.client.post("/api/understand", json={"text": text, "lang": code})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def claude(self, meaning):
+        from unittest import mock
+        from app import keys
+        full = {"intent": "unclear", "items": [], "total": None, "payment": "", "product": "", "price": None,
+                "period": "", "near_kind": "", "reply": "", "reply_en": ""}
+        if isinstance(meaning, Exception):
+            fake = mock.patch.object(keys, "understand", side_effect=meaning)
+        else:
+            fake = mock.patch.object(keys, "understand", return_value={**full, **meaning})
+        env = mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test"})
+        return fake, env
+
+    def run_with(self, meaning, text="ond nimisha aa saamaan kodi", code="kn"):
+        fake, env = self.claude(meaning)
+        with fake, env:
+            return self.ask(text, code)
+
+    def test_kannada_yes_and_no_words(self):
+        for text in ("houdu", "hodu", "ha", "hoon", "ಹೂಂ", "aytu", "ಆಯ್ತು", "save maadi", "sari maadi", "how do", "ok madi"):
+            self.assertEqual(parse.intent(text), "yes", text)
+        for text in ("beda", "ಬೇಡ", "illa beda", "nahi", "byada"):
+            self.assertEqual(parse.intent(text), "no", text)
+
+    def test_without_a_key_the_rules_answer(self):
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        out = self.ask("ond nimisha aa saamaan kodi")
+        self.assertNotIn("ai", out)
+
+    def test_a_sale_said_any_way_is_priced_from_the_list(self):
+        with db.connect() as con:
+            lux = next(p for p in db.products(con) if p["name"].startswith("Lux"))
+        out = self.run_with({"intent": "sale", "items": [{"product": lux["name"], "qty": 2, "cost": None}]})
+        self.assertEqual((out["intent"], out["lang"], out["ai"]), ("sale", "kn", True))
+        self.assertEqual(out["lines"][0]["product_id"], lux["id"])
+        self.assertEqual(out["total"], 2 * lux["price"])
+        with db.connect() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM entries WHERE heard=?", ("ond nimisha aa saamaan kodi",)).fetchone()[0], 0)
+
+    def test_questions_price_changes_and_places(self):
+        with db.connect() as con:
+            p = db.products(con)[0]
+        self.assertEqual(self.run_with({"intent": "ask_stock", "product": p["name"]})["product_id"], p["id"])
+        price = self.run_with({"intent": "price", "product": p["name"], "price": 99})
+        self.assertEqual((price["intent"], price["new"], price["old"]), ("price", 99, p["price"]))
+        self.assertEqual(self.run_with({"intent": "ask_period", "period": "week"})["intent"], "ask_period")
+        self.assertEqual(self.run_with({"intent": "ask_profit"})["intent"], "ask_profit")
+        near = self.run_with({"intent": "ask_near", "near_kind": "milk"})
+        self.assertEqual(near["intent"], "ask_near")
+        self.assertTrue(near["table"])
+        self.assertEqual(self.run_with({"intent": "yes"})["intent"], "yes")
+
+    def test_small_talk_gets_a_reply_in_their_language(self):
+        out = self.run_with({"intent": "chat", "reply": "ನಾನು ಚೆನ್ನಾಗಿದ್ದೀನಿ! ಇವತ್ತು ಏನು ಮಾರಿದ್ರಿ?", "reply_en": "I'm well! What did you sell today?"})
+        self.assertEqual((out["intent"], out["reply_en"]), ("chat", "I'm well! What did you sell today?"))
+
+    def test_made_up_products_and_failures_fall_back_to_the_rules(self):
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        rules = self.ask("ond nimisha aa saamaan kodi")
+        for meaning in ({"intent": "sale", "items": [{"product": "Unicorn Milk", "qty": 2, "cost": None}]},
+                        {"intent": "price", "product": "Unicorn Milk", "price": 5},
+                        {"intent": "ask_stock", "product": "Unicorn Milk"},
+                        {"intent": "unclear"}, RuntimeError("timeout")):
+            out = self.run_with(meaning)
+            self.assertNotIn("ai", out, meaning)
+            self.assertEqual(out["intent"], rules["intent"], meaning)

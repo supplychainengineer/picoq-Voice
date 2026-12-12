@@ -2,7 +2,8 @@
 
 - SARVAM_API_KEY:    Sarvam AI speech-to-text and text-to-speech (Kannada, Telugu, Hindi, code-mixed speech).
                      Without it, the browser's own speech recognition (Chrome) and voices are used.
-- ANTHROPIC_API_KEY: Claude reads bill photos and helps with sentences the built-in rules can't parse.
+- ANTHROPIC_API_KEY: Claude reads bill photos and understands sentences the built-in rules can't (any language, any
+                     request, small talk). Rules always go first; Claude never saves anything or sets a price by itself.
 """
 import base64
 import json
@@ -13,7 +14,6 @@ import httpx
 
 SARVAM_STT = "https://api.sarvam.ai/speech-to-text"
 SARVAM_TTS = "https://api.sarvam.ai/text-to-speech"
-ANTHROPIC = "https://api.anthropic.com/v1/messages"
 LANG_CODES = {"kn": "kn-IN", "te": "te-IN", "hi": "hi-IN", "en": "en-IN"}
 
 
@@ -27,7 +27,7 @@ def status() -> dict:
 
 
 def model() -> str:
-    return os.environ.get("PICOQ_MODEL", "claude-sonnet-5-5")
+    return os.environ.get("PICOQ_MODEL", "claude-opus-5-5")
 
 
 def _key(name: str) -> str:
@@ -61,12 +61,24 @@ def speak(text: str, lang: str) -> str:
     return audios[0] if audios else ""
 
 
-def _claude(content: list, max_tokens: int = 800) -> str:
-    key = _key("ANTHROPIC_API_KEY")
-    r = httpx.post(ANTHROPIC, timeout=60, headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
-                   json={"model": model(), "max_tokens": max_tokens, "messages": [{"role": "user", "content": content}]})
-    r.raise_for_status()
-    return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+def _client():
+    import anthropic                     # imported here so the app starts even without the package
+    return anthropic.Anthropic(api_key=_key("ANTHROPIC_API_KEY"), timeout=20.0, max_retries=1)
+
+
+def _claude(content: list, max_tokens: int = 2000, schema: dict | None = None, system: str = "") -> str:
+    """One request to Claude. With a schema, the reply is JSON that matches it."""
+    output = {"effort": "low"}           # short, quick answers: this runs while someone waits at the counter
+    if schema:
+        output["format"] = {"type": "json_schema", "schema": schema}
+    kwargs = {"system": system} if system else {}
+    msg = _client().beta.messages.create(
+        model=model(), max_tokens=max_tokens, output_config=output,
+        betas=["server-side-fallback-2026-07-01"], fallbacks="default",   # if a model declines, another one answers
+        messages=[{"role": "user", "content": content}], **kwargs)
+    if msg.stop_reason == "refusal":
+        return ""
+    return "".join(b.text for b in msg.content if b.type == "text")
 
 
 def _json(text: str) -> dict:
@@ -86,13 +98,62 @@ def read_bill(image: bytes, media_type: str, product_names: list[str]) -> list[d
     return _json(text).get("items", [])
 
 
-def rewrite(text: str, product_names: list[str]) -> str:
-    """A sentence the rules couldn't read -> a plain English line they can ("2 Colgate Charcoal 240g, 1 Lux Soap 75g, total 475 UPI")."""
-    prompt = ("A shopkeeper in Karnataka said this at the counter, in Kannada, Telugu, Hindi or a mix:\n"
-              f"<said>{text}</said>\n"
-              "Rewrite it as one plain English line in one of these forms, using names from the product list:\n"
-              "  sale: '<qty> <product>, <qty> <product>, total <amount> <UPI|cash>'\n"
-              "  stock in: 'received <qty> <product> at <cost>'\n"
-              "Product list:\n" + "\n".join(product_names) +
-              '\nReply with JSON only: {"line": "..."} or {"line": ""} if it is not a sale or stock.')
-    return _json(_claude([{"type": "text", "text": prompt}], 300)).get("line", "")
+INTENTS = ["sale", "stock_in", "ask_stock", "ask_profit", "ask_stuck", "ask_reorder", "ask_today", "ask_best", "ask_period",
+           "price", "new_product", "ask_near", "clear", "credit", "yes", "no", "undo", "chat", "unclear"]
+
+MEANING = {
+    "type": "object",
+    "properties": {
+        "intent": {"type": "string", "enum": INTENTS},
+        "items": {"type": "array", "items": {"type": "object", "properties": {
+            "product": {"type": "string"}, "qty": {"type": "number"}, "cost": {"type": ["number", "null"]}},
+            "required": ["product", "qty", "cost"], "additionalProperties": False}},
+        "total": {"type": ["number", "null"]},
+        "payment": {"type": "string", "enum": ["UPI", "cash", ""]},
+        "product": {"type": "string"},
+        "price": {"type": ["number", "null"]},
+        "period": {"type": "string", "enum": ["yesterday", "week", "month", ""]},
+        "near_kind": {"type": "string"},
+        "reply": {"type": "string"},
+        "reply_en": {"type": "string"},
+    },
+    "required": ["intent", "items", "total", "payment", "product", "price", "period", "near_kind", "reply", "reply_en"],
+    "additionalProperties": False,
+}
+
+SYSTEM = """You are the ears of Picoq, a voice assistant for a small kirana shop in Gowribidanur, Karnataka. The shop owner or a \
+visitor speaks in Kannada, Telugu, Hindi, English or a mix, often through speech-to-text that mishears words \
+(for example "houdu" written as "how do", "ಸೇರಿಸಿ" as "serisi"). The app's own rules could not read the sentence; work out \
+what the person meant and return it as one of the app's intents. The app does the saving, maths and prices itself.
+
+Intents:
+- sale: items sold now. items = [{product, qty}], total and payment only if said.
+- stock_in: items received from a supplier. items = [{product, qty, cost per unit if said}].
+- ask_stock: how much of one product is left. product.
+- ask_profit (profit or money made), ask_stuck (what isn't selling), ask_reorder (what to order), ask_today (today's sales), \
+ask_best (best sellers), ask_period (sales for a period: period = yesterday, week or month).
+- price: change one product's selling price. product and price.
+- new_product: add a product that isn't on the list. product (a short name) and price if said.
+- ask_near: shops near me or where to buy something nearby. near_kind = one of {kinds} or "".
+- clear: ideas to clear slow stock (discounts, offers).
+- credit: udhaar or money someone owes.
+- yes / no: agreeing or refusing what Picoq just asked ("houdu", "aytu", "sari", "save maadi", "beda", "illa").
+- undo: cancel the last entry.
+- chat: anything else, including greetings and questions about Picoq. reply = a short friendly answer (one or two \
+sentences) in the language and script the person used, that steers back to what Picoq can do: record sales and stock by \
+voice, answer profit and stock questions, find shops nearby.
+- unclear: you cannot tell what was meant.
+
+Rules:
+- product must be copied exactly from the product list. If the item they mean isn't on the list, use unclear \
+(except new_product, where product is the new item's short name).
+- Never invent a number that wasn't said. Leave total, price and cost null when they weren't said.
+- Number words in any language become digits ("eradu" = 2, "aidu" = 5, "nalavattu" = 40, "do" = 2 in Hindi only when it is a quantity).
+- reply and reply_en (the same answer in English) are empty for every intent except chat."""
+
+
+def understand(text: str, product_names: list[str], kinds: list[str]) -> dict:
+    """A sentence the rules couldn't read -> {intent, items, total, payment, product, price, period, near_kind, reply}."""
+    said = f"Product list:\n" + "\n".join(product_names) + f"\n\nThe person said:\n<said>{text}</said>"
+    out = _json(_claude([{"type": "text", "text": said}], schema=MEANING, system=SYSTEM.replace("{kinds}", ", ".join(kinds))))
+    return out if out.get("intent") in INTENTS else {}

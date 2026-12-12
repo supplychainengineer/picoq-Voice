@@ -85,8 +85,11 @@ PAYMENT = {"ಯುಪಿಐ": "UPI", "యూపీఐ": "UPI", "यूपीआ�
 TOTAL = _words("total|ottu|ಒಟ್ಟು|motham|mottam|మొత్తం|kul|कुल|टोटल|ಟೋಟಲ್|టోటల్")
 AT = _words("at|@|each|rate|ge|ಗೆ|ki|ka|के|की|ku|కు|wala|wale|वाला|वाले|per")
 YES = _words("add|serisi|ಸೇರಿಸಿ|ಸೇರಿಸು|jodinchu|జోడించు|జోడించండి|jodo|jod|जोड़ो|जोड़|जोडो|"
-             "yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
-NO = _words("no|nope|illa|ಇಲ್ಲ|ledu|లేదు|vaddu|వద్దు|nahi|nahin|नहीं|बेकार")
+             "yes|yeah|yep|ya|ok|okay|save|correct|right|done|haudu|howdu|houdu|hodu|haudhu|houdhu|ಹೌದು|ಹೌದ|ha|haa|haan|hoon|hoo|hu|ಹೂಂ|ಹೂ|ಹಾ|ಹಾಂ|"
+             "aytu|aythu|aitu|aithu|ಆಯ್ತು|ಆಯಿತು|sari|ಸರಿ|maadi|madi|ಮಾಡಿ|haaku|ಹಾಕು|ಹಾಕಿ|haki|"
+             "avunu|అవును|sare|సరే|cheyyi|చెయ్యి|chey|చేయి|han|हाँ|हां|हा|ठीक|theek|thik|kar|karo|करो|kardo|करदो|कर")
+NO = _words("no|nope|nah|dont|don't|illa|ಇಲ್ಲ|beda|bedi|byada|byeda|ಬೇಡ|ಬೇಡಿ|ಬ್ಯಾಡ|ledu|లేదు|vaddu|వద్దు|vaddhu|"
+            "nahi|nahin|nai|na|naa|mat|मत|ना|नहीं|नही|बेकार|wrong")
 UNDO = _words("undo|cancel|delete|remove|galat|गलत|tappu|ತಪ್ಪು|తప్పు|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
 FILLER = _words("hi|hello|hey|namaste|namaskara|namaskaram|ನಮಸ್ಕಾರ|నమస్కారం|नमस्ते|thanks|please|","rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
                 "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"

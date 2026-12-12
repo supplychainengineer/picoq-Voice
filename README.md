@@ -87,8 +87,8 @@ Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and 
 | Variable | What it adds | Without it |
 |---|---|---|
 | `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech; cuts speech at each pause | Chrome's speech recognition in the chosen language (Kannada, Telugu, Hindi or English) and the browser's voices |
-| `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and rewrites sentences the built-in rules can't read | Bill photos say "key not set"; everything else works |
-| `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
+| `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and understands anything the built-in rules miss: any language or mix, misheard words, any request, small talk (see below) | Bill photos say "key not set"; the rules still answer everything they know |
+| `PICOQ_MODEL` | Claude model to use (default `claude-opus-5-5`) | |
 
 ## How it's built
 
@@ -97,7 +97,7 @@ app/lang.py      spoken numbers, command words and replies in Kannada, Telugu, H
 app/parse.py     what was said -> sale / stock in / question / deal; fuzzy product matching with confidence
 app/insights.py  profit by product, stuck stock, reorder list, today, deal pricing
 app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
-app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
+app/keys.py      optional Sarvam speech and Claude (bill photos, anything the rules miss)
 app/main.py      FastAPI routes
 static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
 tests/           python -m unittest discover -s tests
@@ -106,3 +106,17 @@ tests/           python -m unittest discover -s tests
 - **Stack:** Python 3.12, FastAPI, SQLite, plain HTML/JS.
 - **Data:** kept in a Docker volume (`picoq-data`). Delete the volume to start again with the sample shop.
 - **Prices:** all sample products and prices are invented for the demo.
+
+## Rules first, Claude when they miss
+
+Every sentence goes to the built-in rules first: instant, free, offline, and they never make up a price. When they can't
+place it (a word they don't know, a mix of languages, a misheard "houdu", small talk), and `ANTHROPIC_API_KEY` is set,
+Claude works out what was meant and names one of the app's own intents: a sale, stock in, a question, a price change, a
+new product, shops nearby, yes, no, undo or chat. The app turns that into a line the rules read and reads it again, so:
+
+- prices, totals and stock still come from the shop's list, and only products on the list are used;
+- nothing is saved without a yes, as before;
+- small talk gets a short reply in the speaker's own language and script;
+- if Claude is slow, unreachable or unsure, the rules' own answer stands.
+
+Claude runs at low effort to answer quickly, and with refusal fallback turned on (another model answers if one declines).
