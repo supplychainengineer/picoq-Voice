@@ -117,7 +117,7 @@ def _answer(con, text: str, out: dict, code: str) -> dict:
     if kind == "ask_period":
         return insights.period(con, code, out["period"])
     if kind == "ask_near":
-        return nearby.answer(code, out.get("near_kind"), out.get("lat"), out.get("lng"))
+        return nearby.answer(code, out.get("near_kind"), out.get("lat"), out.get("lng"), out.get("near_other", ""))
     if kind.startswith("ask_"):
         return getattr(insights, kind[4:])(con, code)
     if kind == "clear":

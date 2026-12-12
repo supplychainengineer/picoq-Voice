@@ -5,6 +5,7 @@ point). This app's own shop is on it too, so its deals can be found. Without the
 Gandhi Circle, the town centre; a phone more than 30 km away is also measured from there.
 """
 import math
+import re
 import os
 import unicodedata
 
@@ -101,6 +102,20 @@ def asks_near(text: str) -> bool:
     return _has(text, NEAR)
 
 
+GENERIC = {"shop", "shops", "store", "stores", "me", "where", "can", "i", "we", "buy", "get", "find", "a", "an", "the", "is",
+           "there", "any", "some", "here", "please", "do", "to", "from", "for", "in", "of", "and", "near", "nearby", "nearest",
+           "closest", "close", "by", "around", "best", "good", "open", "now", "show", "list", "all", "which", "what", "one"}
+
+
+def other_kind(text: str) -> str:
+    """English words naming a kind of shop we don't list ('medical', 'mobile phone'), or ''. Other scripts: ''."""
+    t = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
+    for phrase in sorted((w for w in NEAR if w.isascii()), key=len, reverse=True):
+        t = t.replace(" " + phrase + " ", " ")
+    words = [w for w in t.split() if w not in GENERIC]
+    return " ".join(words)[:30] if words and len(words) <= 3 else ""
+
+
 def kind_of(text: str) -> str | None:
     return next((k for k, words in KIND_WORDS.items() if _has(text, words)), None)
 
@@ -140,7 +155,7 @@ def near(lat: float | None = None, lng: float | None = None, kind: str | None = 
             "from": "Gandhi Circle, Gowribidanur" if from_centre else "your location"}
 
 
-def answer(code: str, kind: str | None, lat: float | None, lng: float | None) -> dict:
+def answer(code: str, kind: str | None, lat: float | None, lng: float | None, other: str = "") -> dict:
     """The spoken answer and the table for 'shops near me' / 'where can I get milk near me'."""
     found = near(lat, lng, kind, limit=5)
     shops = found["shops"]
@@ -150,7 +165,8 @@ def answer(code: str, kind: str | None, lat: float | None, lng: float | None) ->
         if len(shops) > 1:
             reply += lang.say("near_also", code, name=shops[1]["name"], dist=shops[1]["dist"])
     else:
-        reply = lang.say("near_any", code, list=", ".join(f"{s['name']} ({s['dist']})" for s in shops[:3]))
+        reply = (lang.say("near_unknown", code, what=other) if other else "") + \
+            lang.say("near_any", code, list=", ".join(f"{s['name']} ({s['dist']})" for s in shops[:3]))
     if found["from_centre"]:
         reply += lang.say("near_centre", code)
     table = [{"name": s["name"], "kind": LABEL[s["type"]].get(code, LABEL[s["type"]]["en"]), "dist": s["dist"], "map": s["map"]}
