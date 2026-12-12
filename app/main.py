@@ -66,6 +66,27 @@ def dashboard():
         return insights.dashboard(con)
 
 
+class ShopState(BaseModel):
+    open: bool
+
+
+@app.get("/api/shop")
+def shop_state():
+    """Is the shop open? Set by the owner in Picoq. Not yet shared with customers or other apps."""
+    with db.connect() as con:
+        row = con.execute("SELECT value, at FROM settings WHERE key='open'").fetchone()
+    return {"open": row is None or row["value"] == "1", "at": row["at"] if row else None,
+            "name": nearby.own_shop()[0], "place": "Gowribidanur"}
+
+
+@app.post("/api/shop")
+def set_shop_state(s: ShopState):
+    with db.connect() as con:
+        con.execute("INSERT INTO settings(key,value,at) VALUES('open',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, at=excluded.at",
+                    ("1" if s.open else "0", db.now().isoformat()))
+    return shop_state()
+
+
 @app.exception_handler(keys.KeyNotSet)
 def key_not_set(_, e: keys.KeyNotSet):
     return JSONResponse(status_code=400, content={"error": "key_not_set", "detail": f"{e}. Add it to .env to use this."})
@@ -232,11 +253,25 @@ class Entry(BaseModel):
     heard: str = Field(default="", max_length=1000)
     source: str = "voice"
     lang: str = "en"
+    client_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+def _saved(con, entry_id: int, code: str) -> dict:
+    """What a save answers, for an entry already in the books (a retried save gets the same answer, saved once)."""
+    row = con.execute("SELECT total FROM entries WHERE id=?", (entry_id,)).fetchone()
+    stock = {r["name"]: r["stock"] for r in con.execute(
+        "SELECT p.name, p.stock FROM lines l JOIN products p ON p.id=l.product_id WHERE l.entry_id=?", (entry_id,))}
+    return {"entry_id": entry_id, "stock": stock, "total": row["total"], "duplicate": True,
+            "reply": lang.say("saved", code), "reply_en": lang.say("saved", "en")}
 
 
 @app.post("/api/save")
 def save(e: Entry):
     with db.connect() as con:
+        if e.client_id:
+            seen = con.execute("SELECT id FROM entries WHERE client_id=?", (e.client_id,)).fetchone()
+            if seen:
+                return _saved(con, seen["id"], e.lang)
         products = {p["id"]: p for p in db.products(con)}
         rows = []
         for l in e.lines:
@@ -247,8 +282,8 @@ def save(e: Entry):
             cost = l.unit_cost if (e.kind == "stock_in" and l.unit_cost) else p["cost"]
             rows.append((p, l.qty, price, cost))
         total = e.total if e.total is not None else sum(q * (pr if e.kind == "sale" else c) for _, q, pr, c in rows)
-        eid = con.execute("INSERT INTO entries(kind,at,payment,total,heard,source) VALUES(?,?,?,?,?,?)",
-                          (e.kind, db.now().isoformat(), e.payment, total, e.heard, e.source)).lastrowid
+        eid = con.execute("INSERT INTO entries(kind,at,payment,total,heard,source,client_id) VALUES(?,?,?,?,?,?,?)",
+                          (e.kind, db.now().isoformat(), e.payment, total, e.heard, e.source, e.client_id)).lastrowid
         stock = {}
         for p, q, price, cost in rows:
             con.execute("INSERT INTO lines(entry_id,product_id,qty,unit_price,unit_cost) VALUES(?,?,?,?,?)",

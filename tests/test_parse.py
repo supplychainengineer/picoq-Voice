@@ -418,3 +418,52 @@ class RandomProducts(unittest.TestCase):
         self.assertTrue(self.ask("medical shop near me")["reply"].startswith("I don’t have medical shops listed yet."))
         self.assertTrue(self.ask("shops near me")["reply"].startswith("Nearest shops"))
         self.assertTrue(self.ask("ಹತ್ತಿರ ಅಂಗಡಿ ಎಲ್ಲಿದೆ", "kn")["reply"].startswith("ಹತ್ತಿರದ ಅಂಗಡಿಗಳು"))
+
+
+class VoiceFirstUX(unittest.TestCase):
+    """What the voice-first screen relies on: the said amount, one save per draft, shop open/closed, stock overview."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(app)
+
+    def ask(self, text):
+        return self.client.post("/api/understand", json={"text": text, "lang": "en"}).json()
+
+    def stock(self, name):
+        return next(p["stock"] for p in self.client.get("/api/products").json()["products"] if p["name"] == name)
+
+    def test_a_sale_said_with_its_amount_keeps_that_amount(self):
+        out = self.ask("Sold two Maggi packets for thirty rupees")
+        self.assertEqual((out["intent"], out["total"], out["lines"][0]["qty"]), ("sale", 30, 2))
+
+    def test_a_pack_size_is_not_the_bill_amount(self):
+        self.assertEqual(self.ask("2 Lux Soap 75g, 1 Parle-G 100g")["total"], 80)
+        self.assertEqual(self.ask("2 Lux 75")["total"], 75)
+
+    def test_the_same_draft_is_saved_once_however_often_it_is_sent(self):
+        out = self.ask("1 Maggi")
+        line = out["lines"][0]
+        body = {"client_id": "draft-test-1", "kind": "sale", "lines": [{"product_id": line["product_id"], "qty": 1, "unit_price": line["unit_price"]}]}
+        before = self.stock("Maggi 70g")
+        first = self.client.post("/api/save", json=body).json()
+        again = self.client.post("/api/save", json=body).json()
+        self.assertEqual(first["entry_id"], again["entry_id"])
+        self.assertTrue(again["duplicate"])
+        self.assertEqual(self.stock("Maggi 70g"), before - 1)
+        bad = self.client.post("/api/save", json={**body, "client_id": "no spaces allowed"})
+        self.assertEqual(bad.status_code, 422)
+
+    def test_shop_open_and_closed_is_kept(self):
+        self.assertTrue(self.client.get("/api/shop").json()["open"])
+        self.assertFalse(self.client.post("/api/shop", json={"open": False}).json()["open"])
+        self.assertFalse(self.client.get("/api/shop").json()["open"])
+        self.client.post("/api/shop", json={"open": True})
+
+    def test_dashboard_lists_low_stock_and_when_stock_last_changed(self):
+        d = self.client.get("/api/dashboard").json()
+        self.assertLessEqual(len(d["low_stock"]), 3)
+        for p in d["low_stock"]:
+            self.assertEqual(set(p), {"name", "stock", "days_left"})
+        self.assertIn("stock_updated", d)

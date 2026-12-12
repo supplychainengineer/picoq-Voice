@@ -157,6 +157,9 @@ def _question_words(text: str) -> str:
                     and lang.number(x) is None)[:40]
 
 
+SIZE_UNITS = {"g", "gm", "gms", "gram", "grams", "kg", "kgs", "ml", "l", "ltr", "litre", "liter", "litres", "liters"}
+
+
 def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
     """'eradu Colgate ondu Lux 475 UPI' -> [{qty 2, words 'colgate'}, {qty 1, words 'lux'}], {said_total 475, payment UPI}.
     A run of numbers followed by product words is a quantity; numbers after the words (or after 'total') belong to
@@ -192,6 +195,9 @@ def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
             starts_item = (nxt is not None and lang.number(nxt) is None and nxt not in lang.PAYMENT and nxt not in lang.TOTAL
                            and not after_total)
             if value is None:
+                continue
+            if not starts_item and cur is not None and i < len(toks) and toks[i] in SIZE_UNITS:
+                i += 1      # "Lux Soap 75g": the pack size is part of the name, not a price or a total
                 continue
             if starts_item:
                 cur = {"qty": value, "words": [], "after": [], "said_qty": True}
@@ -312,7 +318,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         out["mismatch"] = {"calc": calc, "said": said}
         out["reply"] = lang.say("mismatch", code, calc=lang.rupees(calc), said=lang.rupees(said))
     else:
-        out["reply"] = lang.say("sale", code, total=lang.rupees(calc))
+        if said is not None:        # "2 Maggi for 30": the money taken is what was said (within ₹5 of the list prices)
+            out["total"] = said
+        out["reply"] = lang.say("sale", code, total=lang.rupees(out["total"]))
     over = next((l for l in lines if l["qty"] > by_id[l["product_id"]]["stock"]), None)
     if over:   # more than the shelf holds: usually a misheard number ("ten" for "two"); still the owner's call
         out["warning"] = lang.say("warn_stock", code, stock=_n(by_id[over["product_id"]]["stock"]))

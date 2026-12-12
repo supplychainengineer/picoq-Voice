@@ -515,3 +515,122 @@ h1, h2, h3 { letter-spacing: 0; }
   .metric { padding: 12px 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+
+/* ============================================================================================================
+   Voice-first: the page answers three things at a glance. Is Picoq listening? Is the shop open? Does Picoq need me?
+   Each state has an icon and words, not colour alone. No waveforms, no pulsing.
+   ============================================================================================================ */
+:root { --listen: #1f8a4c; --listen-soft: #e3f5ea; --amber: #b86e00; --amber-soft: #fff4dc; --alert: #b3261e; --alert-soft: #fdeceb; }
+
+/* shop identity and open / closed */
+.page-head { flex-wrap: wrap; row-gap: 6px; }
+.page-date { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.page-date #dashboard-date::before { content: "·"; margin-right: 6px; }
+.shop-open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 2px solid var(--leaf);
+  border-radius: 999px; background: #e7f3ec; color: #1d5636; font-weight: 800; font-size: 14px; }
+.shop-open-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--leaf); }
+.shop-open[data-open="false"] { border-color: #8a8fa5; background: #eceef4; color: #3d4256; }
+.shop-open[data-open="false"] .shop-open-dot { background: transparent; box-shadow: inset 0 0 0 2px #6c7187; }
+.shop-open:disabled { opacity: .6; }
+.shop-open-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; text-align: right; }
+.connection { min-height: 32px; }
+
+/* the mic status: first thing on the board */
+.voice-status { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border-radius: 14px;
+  background: #ffffff14; border: 1px solid #ffffff2e; color: #fff; max-width: 560px; }
+.vs-icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #ffffff22; color: #dfe3f7; }
+.vs-icon .icon { width: 22px; height: 22px; stroke-width: 2.2; }
+.vs-text { display: flex; flex-direction: column; min-width: 0; }
+.vs-text strong { font: 800 19px/1.2 var(--display); }
+.vs-text span { font-size: 13px; color: #d4d9f2; }
+.voice-status[data-mic="off"] .vs-text strong { color: #e6e8f3; }
+.voice-status[data-mic="starting"] .vs-icon { background: #ffffff33; color: #fff; }
+.voice-status[data-mic="listening"], .voice-status[data-mic="counter"] { background: var(--listen-soft); border-color: var(--listen); color: #0f3d24;
+  box-shadow: 0 0 0 4px #1f8a4c40; }
+.voice-status[data-mic="listening"] .vs-icon, .voice-status[data-mic="counter"] .vs-icon { background: var(--listen); color: #fff; }
+.voice-status[data-mic="listening"] .vs-text span, .voice-status[data-mic="counter"] .vs-text span { color: #24543a; }
+.voice-status[data-mic="paused"] .vs-icon { background: #ffffff33; color: #fff; }
+.voice-status[data-mic="blocked"], .voice-status[data-mic="error"], .voice-status[data-mic="offline"], .voice-status[data-mic="unsupported"] {
+  background: var(--alert-soft); border-color: var(--alert); color: #5c1410; }
+.voice-status[data-mic="blocked"] .vs-icon, .voice-status[data-mic="error"] .vs-icon, .voice-status[data-mic="offline"] .vs-icon, .voice-status[data-mic="unsupported"] .vs-icon {
+  background: var(--alert); color: #fff; }
+.voice-status[data-mic="blocked"] .vs-text span, .voice-status[data-mic="error"] .vs-text span, .voice-status[data-mic="offline"] .vs-text span, .voice-status[data-mic="unsupported"] .vs-text span { color: #6e2620; }
+
+/* the mic button follows the real state: turmeric to start, green while it hears, no animation */
+.mic.on, .mic[data-state="listening"], .mic[data-state="counter"] { background: var(--listen); color: #fff; box-shadow: 0 4px 0 #136136; animation: none; transform: none; }
+.mic[data-state="starting"] { background: #fff3c4; }
+.mic[data-state="blocked"], .mic[data-state="error"] { background: #fff; color: var(--alert); box-shadow: 0 0 0 3px var(--alert); }
+.mic::before { display: none !important; }
+
+/* waiting for a yes: amber, with the transaction in words */
+.vs-confirm { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 12px; margin: -6px 0 16px; padding: 12px 14px;
+  border-radius: 14px; background: var(--amber-soft); border: 2px solid #f0b13c; color: #4a2c00; max-width: 560px; }
+.vs-confirm[hidden] { display: none; }
+.vs-confirm-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #f0b13c; color: #3a2400; }
+.vs-confirm-icon .icon { width: 22px; height: 22px; stroke-width: 2.2; }
+.vs-confirm .vs-text span { color: #4a2c00; font-size: 15px; font-weight: 700; }
+.vs-confirm .vs-text strong { color: var(--amber); font-size: 15px; font-family: inherit; text-transform: none; }
+.vs-confirm-acts, .dock-confirm-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.vs-confirm-acts button, .dock-confirm-acts button { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid #d9a040; background: #fff;
+  color: #4a2c00; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.vs-confirm-acts button.go, .dock-confirm-acts button.go { background: var(--board); border-color: var(--board); color: #fff; }
+.vs-confirm-acts .icon { width: 18px; height: 18px; }
+.vs-confirm-acts .later, .dock-confirm-acts .later { border-color: transparent; background: transparent; text-decoration: underline; }
+.dock-confirm { display: none; }
+@media (max-width: 790px) {
+  .dock-confirm:not([hidden]) { display: block; margin: 0 auto 8px; max-width: 420px; padding: 10px 12px; border-radius: 12px;
+    background: var(--amber-soft); border: 2px solid #f0b13c; color: #4a2c00; }
+  .dock-confirm p { margin: 0 0 8px; display: flex; flex-direction: column; font-size: 14px; font-weight: 700; }
+  .dock-confirm p strong { color: var(--amber); font-size: 13px; }
+  .dock[data-mic="listening"] .mic, .dock[data-mic="counter"] .mic { background: var(--listen); color: #fff; }
+}
+
+/* needs you */
+.attention { margin: 0 0 18px; }
+.attention h2 { margin: 0 0 8px; font: 800 20px/1.2 var(--display); }
+.attention-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.attention-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px;
+  background: var(--amber-soft); border: 1px solid #f0c46c; }
+.attention-list li > span { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.attention-list li strong { font-size: 12px; color: var(--amber); }
+.attention-list li.is-failed { background: var(--alert-soft); border-color: #e6a29d; }
+.attention-list li.is-failed strong { color: var(--alert); }
+.attention-list li.is-queued { background: var(--green-soft); border-color: #c8cdea; }
+.attention-list li.is-queued strong { color: var(--board); }
+.attention-list button { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--board); background: #fff; color: var(--board); font-weight: 700; flex: none; }
+.attention-list .attention-empty { background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+/* running low + inventory last updated */
+.stock-panel { margin-bottom: 18px; }
+.stock-panel .panel-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.low-stock { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.low-stock li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.low-stock li strong { font-size: 14px; }
+.low-stock li span { font-weight: 700; font-size: 14px; }
+.low-stock li small { grid-column: 1 / -1; color: var(--muted); }
+.low-stock li small.is-urgent { color: var(--alert); font-weight: 700; }
+.low-stock .panel-placeholder { display: block; border: 0; padding: 4px 0; color: var(--muted); }
+
+/* correcting a draft */
+.fixform { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--amber-soft); }
+.fixform label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
+.fixform input { width: 110px; min-height: 44px; padding: 6px 10px; border: 1px solid #c9b48a; border-radius: 8px; font-size: 16px; text-align: right; }
+.fix-note { margin: 0; font-size: 13px; color: #6a4a10; }
+.tag.is-done { background: #e3f5ea; color: #145a33; }
+
+/* touch targets: 44px for everything a thumb presses */
+.langs button, .examples button, .view-results, .acts button, .newform button, .icon-button, .dock-type, .state button { min-height: 44px; }
+.langs button { min-width: 44px; }
+.cam, .send { width: 44px; height: 44px; }
+@media (max-width: 560px) {
+  .cam, .send { width: 44px; height: 44px; }
+  .examples button, .view-results { min-height: 44px; }
+  .shop-open-note { text-align: left; }
+  .page-actions { width: 100%; justify-content: space-between; }
+  .voice-status, .vs-confirm { max-width: none; }
+  .hero h2 { max-width: 100%; }
+  .hero h2 [lang="kn"] { font-size: 22px; }
+  .hero-visual { display: none; }
+  .vs-text strong { font-size: 17px; }
+}
+.nav-toggle { width: 44px; height: 44px; }
