@@ -217,6 +217,20 @@ class ThreeShops(unittest.TestCase):
                                       "params": {"name": "bakery_cakes", "arguments": {}}}).json()
         self.assertFalse(r["result"]["structuredContent"]["available"])
 
+    def test_book_page_is_readable_by_search(self):
+        live = {"barbers": [{"name": "Style Cut", "address": "BH Road", "policy": "₹50 advance to confirm.",
+                             "open_times": [{"label": "Mon 14 Dec, 10:00 am"}], "book_on_whatsapp": "https://wa.me/91900?text=haircut"}],
+                "bakeries": [{"name": "Sri Bakery", "address": "Gandhi Circle", "policy": "30% advance.", "order_hours_ahead": 4,
+                              "cakes_per_kg": [{"name": "Honey Cake", "tier": "normal", "price_paise": 38000}],
+                              "order_on_whatsapp": "https://wa.me/91900?text=cake"}]}
+        with mock.patch("app.localbiz.public", return_value=live):
+            page = self.c.get("/book").text
+        for text in ("Style Cut", "Mon 14 Dec, 10:00 am", "HairSalon", "ReserveAction", "Honey Cake (normal): ₹380 per kg",
+                     "OrderAction", "https://wa.me/91900?text=cake"):
+            self.assertIn(text, page)
+        self.assertIn("/book", self.c.get("/llms.txt").text)
+        self.assertIn("/book</loc>", self.c.get("/sitemap.xml").text)
+
 
 if __name__ == "__main__":
     unittest.main()

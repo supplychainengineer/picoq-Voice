@@ -35,7 +35,7 @@ def public_host() -> str:
 
 
 # On the public address (e.g. store.picoq.si) only the shop's public face is served: the owner's screens and API are not.
-PUBLIC_PATHS = {"/", "/store", "/store.json", "/mcp", "/llms.txt", "/sitemap.xml", "/robots.txt"}
+PUBLIC_PATHS = {"/", "/store", "/store.json", "/book", "/mcp", "/llms.txt", "/sitemap.xml", "/robots.txt"}
 
 
 def is_public_host(request: Request) -> bool:
@@ -182,9 +182,56 @@ td:last-child{{white-space:nowrap}}.in_stock{{color:var(--ok)}}.few_left{{color:
 <h2>Deals</h2><ul>{deals}</ul>
 <h2>Products</h2>
 <table><thead><tr><th>Product</th><th>Type</th><th class=n>Price</th><th>Stock</th></tr></thead><tbody>{rows}</tbody></table>
+<p><a href="{public_url()}/book">Book a haircut or order a cake in Gowribidanur</a></p>
 <p>For AI assistants: <a href="{public_url()}/store.json">store.json</a> · MCP connector at {public_url()}/mcp · <a href="{public_url()}/llms.txt">llms.txt</a></p>
 </main></body></html>"""
     return HTMLResponse(page, headers=_live(c))
+
+
+@router.get("/book")
+def book_page():
+    """Barbers and bakeries in Gowribidanur that take bookings on WhatsApp: a page search engines and AI search can
+    read (schema.org HairSalon / Bakery with a reserve / order link). From Picoq Local's public list."""
+    from . import localbiz
+    e = html.escape
+    data = localbiz.public() or {}
+    barbers, bakeries = data.get("barbers") or [], data.get("bakeries") or []
+    ld, parts = [], []
+    for b in barbers:
+        times = "".join(f"<li>{e(t['label'])}</li>" for t in b.get("open_times", [])) or "<li>No open times right now.</li>"
+        link = b.get("book_on_whatsapp") or ""
+        parts.append(f"<section><h3>💈 {e(b['name'])}</h3><p>{e(b.get('locality', ''))} · {e(b.get('address', ''))}"
+                     + (f" · <a href=\"{e(b['map'])}\">Map</a>" if b.get("map") else "") + f"</p><p>{e(b.get('policy', ''))}</p>"
+                     f"<p>Next open times:</p><ul>{times}</ul>"
+                     + (f"<p><a class=btn href=\"{e(link)}\">Book on WhatsApp</a></p>" if link else "") + "</section>")
+        ld.append({"@type": "HairSalon", "name": b["name"], "address": {"@type": "PostalAddress", "streetAddress": b.get("address", ""),
+                   "addressLocality": "Gowribidanur", "addressRegion": "Karnataka", "addressCountry": "IN"},
+                   **({"potentialAction": {"@type": "ReserveAction", "target": link}} if link else {})})
+    for k in bakeries:
+        cakes = "".join(f"<li>{e(c['name'])} ({e(c['tier'])}): ₹{c['price_paise'] / 100:g} per kg</li>" for c in k.get("cakes_per_kg", []))
+        link = k.get("order_on_whatsapp") or ""
+        parts.append(f"<section><h3>🎂 {e(k['name'])}</h3><p>{e(k.get('locality', ''))} · {e(k.get('address', ''))}</p>"
+                     f"<p>{e(k.get('policy', ''))} Order at least {k.get('order_hours_ahead', 4)} hours ahead.</p><ul>{cakes}</ul>"
+                     + (f"<p><a class=btn href=\"{e(link)}\">Order a cake on WhatsApp</a></p>" if link else "") + "</section>")
+        ld.append({"@type": "Bakery", "name": k["name"], "address": {"@type": "PostalAddress", "streetAddress": k.get("address", ""),
+                   "addressLocality": "Gowribidanur", "addressRegion": "Karnataka", "addressCountry": "IN"},
+                   **({"potentialAction": {"@type": "OrderAction", "target": link}} if link else {})})
+    ld_json = json.dumps({"@context": "https://schema.org", "@graph": ld}, ensure_ascii=False).replace("</", "<\\/")
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a haircut or order a cake in Gowribidanur</title>
+<meta name="description" content="Barbers' open times and bakeries' cake prices in Gowribidanur, live. Book or order on WhatsApp with a small advance.">
+<link rel="canonical" href="{public_url()}/book">
+<script type="application/ld+json">{ld_json}</script>
+<style>:root{{color-scheme:light dark}}body{{margin:0;font:16px/1.5 system-ui,sans-serif}}main{{max-width:760px;margin:auto;padding:16px}}
+section{{border-top:1px solid #8884;padding:8px 0}}.btn{{display:inline-block;padding:10px 14px;border-radius:8px;background:#1d2b6b;color:#fff;text-decoration:none;font-weight:700}}</style>
+</head><body><main><h1>Book a haircut or order a cake in Gowribidanur</h1>
+<p>Live from the shops through Picoq. Booking and payment happen on WhatsApp; the shop hears about it once the advance is paid.</p>
+<h2>Barbers</h2>{"".join(p for p in parts if "💈" in p) or "<p>None right now.</p>"}
+<h2>Bakeries</h2>{"".join(p for p in parts if "🎂" in p) or "<p>None right now.</p>"}
+<p><a href="{public_url()}/store">Grocery prices and stock</a> · MCP connector at {public_url()}/mcp</p>
+</main></body></html>"""
+    return HTMLResponse(page, headers=LIVE)
 
 
 @router.get("/store.json")
@@ -205,7 +252,10 @@ def llms_txt():
 ## Live data
 - [Shop page]({base}/store): products, prices in rupees, in stock / only a few left / out of stock, open or closed, deals
 - [Catalogue as JSON]({base}/store.json): the same data; add ?item=maggi to filter
-- MCP connector (streamable HTTP, read-only, no key): {base}/mcp. Tools: shop_products, shop_deals, find_shops_near
+- [Barbers and bakeries]({base}/book): barbers' open times and bakeries' cake prices per kg, with each shop's advance
+  and cancellation policy and a WhatsApp link where the person books or orders (and pays the advance)
+- MCP connector (streamable HTTP, read-only, no key): {base}/mcp. Tools: shop_products, shop_deals, find_shops_near,
+  barber_times, bakery_cakes, search, fetch
 
 ## Notes
 - Prices are selling prices in Indian rupees. Payment: cash or UPI.
@@ -222,7 +272,8 @@ def sitemap():
     lastmod = f"<lastmod>{max(times).isoformat(timespec='seconds')}</lastmod>" if times else ""
     xml = (f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
            f"<url><loc>{base}/store</loc>{lastmod}<changefreq>hourly</changefreq></url>"
-           f"<url><loc>{base}/store.json</loc>{lastmod}<changefreq>hourly</changefreq></url></urlset>")
+           f"<url><loc>{base}/store.json</loc>{lastmod}<changefreq>hourly</changefreq></url>"
+           f"<url><loc>{base}/book</loc><changefreq>hourly</changefreq></url></urlset>")
     return Response(xml, media_type="application/xml", headers=LIVE)
 
 
@@ -231,7 +282,7 @@ def robots(request: Request):
     """On the public address everything served is public; on the app's own address only the shop pages may be read."""
     if is_public_host(request):
         return PlainTextResponse(f"User-agent: *\nAllow: /\n\nSitemap: {public_url()}/sitemap.xml\n")
-    return PlainTextResponse(f"User-agent: *\nAllow: /store\nAllow: /llms.txt\nDisallow: /api/\nDisallow: /\n\n"
+    return PlainTextResponse(f"User-agent: *\nAllow: /store\nAllow: /book\nAllow: /llms.txt\nDisallow: /api/\nDisallow: /\n\n"
                              f"Sitemap: {public_url()}/sitemap.xml\n")
 
 
