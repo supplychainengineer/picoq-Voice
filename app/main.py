@@ -4,7 +4,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -39,9 +39,17 @@ def startup():
     db.init(seed=os.environ.get("PICOQ_SAMPLE", "1") != "0")
 
 
-@app.get("/")
+def _version() -> str:
+    """Changes whenever the script or styles change, so phones load the new ones instead of a cached copy."""
+    return str(int(max((STATIC / f).stat().st_mtime for f in ("app.js", "style.css"))))
+
+
+@app.api_route("/", methods=["GET", "HEAD"])
 def index():
-    return FileResponse(STATIC / "index.html")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    v = _version()
+    html = html.replace('/static/app.js"', f'/static/app.js?v={v}"').replace('/static/style.css"', f'/static/style.css?v={v}"')
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/status")
