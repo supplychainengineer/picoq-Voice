@@ -390,3 +390,31 @@ class FreshScript(unittest.TestCase):
         self.assertEqual(r.headers["cache-control"], "no-cache")
         self.assertRegex(r.text, r'/static/app\.js\?v=\d+"')
         self.assertEqual(client.head("/").status_code, 200)     # Render's check no longer logs 405
+
+
+class RandomProducts(unittest.TestCase):
+    """Judges ask for things the shop doesn't list: say so plainly, never treat the question as a product."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(app)
+
+    def ask(self, text, code="en"):
+        return self.client.post("/api/understand", json={"text": text, "lang": code}).json()
+
+    def test_questions_about_unlisted_products(self):
+        for text, code, name in (("do you have iPhone", "en", "Iphone"), ("is Horlicks in stock", "en", "Horlicks"),
+                                 ("ಹಾರ್ಲಿಕ್ಸ್ ಇದೆಯಾ", "kn", "ಹಾರ್ಲಿಕ್ಸ್"), ("Horlicks hai kya", "hi", "Horlicks")):
+            out = self.ask(text, code)
+            self.assertEqual((out["intent"], out["name"]), ("not_listed", name), text)
+        self.assertEqual(self.ask("is Maggi available")["intent"], "ask_stock")
+
+    def test_selling_an_unlisted_product_is_not_a_product_called_sell(self):
+        line = self.ask("sell 1 iPhone")["lines"][0]
+        self.assertEqual(line["heard"], "iphone")
+
+    def test_a_kind_of_shop_not_listed_says_so(self):
+        self.assertTrue(self.ask("medical shop near me")["reply"].startswith("I don’t have medical shops listed yet."))
+        self.assertTrue(self.ask("shops near me")["reply"].startswith("Nearest shops"))
+        self.assertTrue(self.ask("ಹತ್ತಿರ ಅಂಗಡಿ ಎಲ್ಲಿದೆ", "kn")["reply"].startswith("ಹತ್ತಿರದ ಅಂಗಡಿಗಳು"))

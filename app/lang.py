@@ -92,7 +92,7 @@ NO = _words("no|nope|nah|dont|don't|illa|ಇಲ್ಲ|beda|bedi|byada|byeda|ಬ�
             "nahi|nahin|nai|na|naa|mat|मत|ना|नहीं|नही|बेकार|wrong")
 UNDO = _words("undo|cancel|delete|remove|galat|गलत|tappu|ತಪ್ಪು|తప్పు|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
 FILLER = _words("hi|hello|hey|namaste|namaskara|namaskaram|ನಮಸ್ಕಾರ|నమస్కారం|नमस्ते|thanks|please|","rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
-                "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
+                "aur|और|the|of|for|sold|sale|sell|sells|selling|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
                 "pack|packet|packets|kg|kgs|kilo|kilos|g|gm|grams|ml|l|litre|liter|ಕೆಜಿ|ಕೇಜಿ|ಕಿಲೋ|ಕಿಲೊ|ಗ್ರಾಂ|ಲೀಟರ್|ಪ್ಯಾಕೆಟ್|"
                 "కేజీ|కేజి|కిలో|కిలోలు|గ్రాములు|లీటర్|ప్యాకెట్|किलो|केजी|ग्राम|लीटर|पैकेट|each|to|is|was|it|please|madam|sir|anna|akka|"
                 "bhaiya|ಅಣ್ಣ|అన్న|भैया|kodi|ಕೊಡಿ|ivvandi|ఇవ్వండి|dijiye|दीजिए|beku|ಬೇಕು|kavali|కావాలి|chahiye|चाहिए")
@@ -122,11 +122,13 @@ SALES_WORDS = ASK["profit"] | _words("sales|sale|sell|sold|total|business|bills|
                                      "vyapara|ವ್ಯಾಪಾರ|maarata|ಮಾರಾಟ|ammakalu|అమ్మకాలు|అమ్మాను|vyaparam|వ్యాపారం")
 MOST = _words("most|top|best|which|highest|jaasti|ಜಾಸ್ತಿ|ಹೆಚ್ಚು|ekkuva|ఎక్కువ|sabse|सबसे")
 # "how much Colgate is there", "Colgate eshtu ide", "Colgate kitna bacha": stock and price of one product
-QUESTION = _words("how much|how many|what is the price|price of|stock of|in stock|do i have|do we have|left|eshtu|estu|ಎಷ್ಟು|"
+QUESTION = _words("how much|how many|what is the price|price of|stock of|in stock|do i have|do we have|do you have|have you got|"
+                  "is there|any|available|left|eshtu|estu|ಎಷ್ಟು|ideya|ಇದೆಯಾ|ideyaa|sigutta|ಸಿಗುತ್ತಾ|undaa|ఉందా|hai kya|है क्या|milega|मिलेगा|"
                   "ide|ಇದೆ|ಉಳಿದಿದೆ|entha|enta|ఎంత|ఎన్ని|undi|ఉంది|kitna|kitne|kitni|कितना|कितने|कितनी|bacha|bache|बचा|बचे")
 QUESTION_FILLER = _words("how|much|many|what|whats|what's|is|are|there|the|price|of|stock|in|do|i|we|have|left|rate|"
                          "eshtu|estu|ಎಷ್ಟು|ide|ಇದೆ|ಉಳಿದಿದೆ|bele|ಬೆಲೆ|entha|enta|ఎంత|ఎన్ని|undi|ఉంది|dhara|ధర|kitna|kitne|kitni|"
-                         "कितना|कितने|कितनी|bacha|bache|बचा|बचे|hai|है|hain|हैं|ka|का|ki|की|daam|दाम|keemat|कीमत|my|our|with|me")
+                         "कितना|कितने|कितनी|bacha|bache|बचा|बचे|hai|है|hain|हैं|ka|का|ki|की|daam|दाम|keemat|कीमत|my|our|with|me|you|got|any|available|"
+                         "ideya|ಇದೆಯಾ|ideyaa|sigutta|ಸಿಗುತ್ತಾ|undaa|ఉందా|kya|क्या|milega|मिलेगा")
 # udhaar / udri: who owes the shop. Not kept yet: said plainly, never answered with profit.
 CREDIT = _words("owe|owes|owed|credit|udhaar|udhar|उधार|udri|ಉದ್ರಿ|baaki|baki|ಬಾಕಿ|saala|ಸಾಲ|appu|అప్పు|khata|खाता")
 # "Lux price 40", "change Colgate rate to 115", "Lux bele nalavattu maadi"
@@ -280,6 +282,12 @@ SAY = {
                     "hi": "{name} ₹{price} में जोड़ूँ?"},
     "product_noprice": {"en": "What’s the selling price of {name}?", "kn": "{name} ಮಾರಾಟ ಬೆಲೆ ಎಷ್ಟು?",
                         "te": "{name} అమ్మకం ధర ఎంత?", "hi": "{name} किस दाम में बिकता है?"},
+    "not_listed": {"en": "{name} isn’t on your list yet. To add it, say: new product {name}, price 40.",
+                   "kn": "{name} ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ. ಸೇರಿಸಲು ಹೇಳಿ: ಹೊಸ ಐಟಂ {name}, ಬೆಲೆ 40.",
+                   "te": "{name} జాబితాలో లేదు. జోడించడానికి చెప్పండి: కొత్త ఐటమ్ {name}, ధర 40.",
+                   "hi": "{name} अभी लिस्ट में नहीं है. जोड़ने के लिए बोलिए: नया प्रोडक्ट {name}, दाम 40."},
+    "near_unknown": {"en": "I don’t have {what} shops listed yet. ", "kn": "{what} ಅಂಗಡಿಗಳು ಇನ್ನೂ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ. ",
+                     "te": "{what} దుకాణాలు ఇంకా జాబితాలో లేవు. ", "hi": "{what} की दुकानें अभी लिस्ट में नहीं हैं. "},
     "product_exists": {"en": "{name} is already on your list at ₹{price}.", "kn": "{name} ಈಗಾಗಲೇ ಪಟ್ಟಿಯಲ್ಲಿ ಇದೆ, ₹{price}.",
                        "te": "{name} ఇప్పటికే జాబితాలో ఉంది, ₹{price}.", "hi": "{name} पहले से लिस्ट में है, ₹{price}."},
     "product_added": {"en": "Added {name} at ₹{price}.", "kn": "{name} ₹{price}ಕ್ಕೆ ಸೇರಿಸಿದೆ.", "te": "{name} ₹{price}కి జోడించాను.",

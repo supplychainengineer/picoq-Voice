@@ -151,6 +151,12 @@ def _product_question(text: str, by_id: dict, aliases) -> dict | None:
     return by_id[m["product"]["id"]] if m["status"] == "matched" else None
 
 
+def _question_words(text: str) -> str:
+    """The thing asked about, without the question words: 'is Horlicks in stock' -> 'horlicks'."""
+    return " ".join(x for x in _tokens(text) if x != "," and x not in lang.QUESTION_FILLER and x not in lang.FILLER
+                    and lang.number(x) is None)[:40]
+
+
 def groups(text: str, kind: str = "sale") -> tuple[list[dict], dict]:
     """'eradu Colgate ondu Lux 475 UPI' -> [{qty 2, words 'colgate'}, {qty 1, words 'lux'}], {said_total 475, payment UPI}.
     A run of numbers followed by product words is a quantity; numbers after the words (or after 'total') belong to
@@ -230,6 +236,8 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         out["period"] = period_of(text)
     if kind == "ask_near":
         out["near_kind"] = nearby.kind_of(text)
+        if not out["near_kind"]:
+            out["near_other"] = nearby.other_kind(text)     # "medical shop near me": a kind of shop not listed
     if kind == "price":
         return _price(out, text, by_id, aliases, code)
     if kind == "new_product":
@@ -240,6 +248,11 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         p = _product_question(text, by_id, aliases)
         if p:
             out.update(intent="ask_stock", product_id=p["id"])
+            return out
+        name = _question_words(text)
+        name = name.title() if name.isascii() else name
+        if name:                                # "do you have iPhone": not on the list, and say how to add it
+            out.update(intent="not_listed", name=name, reply=lang.say("not_listed", code, name=name))
             return out
     if kind not in ("sale", "stock_in"):
         return out
