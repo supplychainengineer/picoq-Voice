@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, insights, keys, lang, parse
+from . import agent, db, insights, keys, lang, nearby, parse
 
 
 def _load_env_file(path: Path) -> None:
@@ -31,6 +31,7 @@ _load_env_file(Path(__file__).resolve().parent.parent / ".env")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Picoq voice")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.include_router(agent.router)   # /mcp: the connector for AI assistants
 
 
 @app.on_event("startup")
@@ -68,6 +69,8 @@ class Heard(BaseModel):
     text: str = Field(max_length=1000)
     lang: str = ""
     mode: str = "talk"          # talk | counter (counter listening keeps sales only)
+    lat: float | None = Field(default=None, ge=-90, le=90)      # the phone's location, for "shops near me" (optional)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
 
 def _understand(con, text: str, code: str) -> dict:
@@ -81,13 +84,14 @@ def understand(h: Heard):
         return {"intent": "unclear", "lang": code, "reply": lang.say("again", code), "reply_en": lang.say("again", "en"), "heard": h.text}
     with db.connect() as con:
         out = _understand(con, h.text, h.lang)
+        out.update(lat=h.lat, lng=h.lng)
         code = out["lang"]
         if h.mode == "counter" and out["intent"] != "sale":
             return {"intent": "ignored", "lang": code, "heard": h.text}   # counter talk that isn't a sale is dropped
-        if out["intent"] in ("unclear",) or (out.get("lines") and any(l["status"] == "unknown" for l in out["lines"])):
-            better = _ask_ai(con, h.text, code)
-            if better:
-                return better
+        if _needs_ai(out):
+            out = _ask_ai(con, h.text, code, out) or out
+            if h.mode == "counter" and out["intent"] != "sale":
+                return {"intent": "ignored", "lang": code, "heard": h.text}
         kind = out["intent"]
         if kind == "undo":
             out.update(_undo(con, None, code))
@@ -104,6 +108,8 @@ def _answer(con, text: str, out: dict, code: str) -> dict:
         return insights.stock_of(con, code, out["product_id"])
     if kind == "ask_period":
         return insights.period(con, code, out["period"])
+    if kind == "ask_near":
+        return nearby.answer(code, out.get("near_kind"), out.get("lat"), out.get("lng"))
     if kind.startswith("ask_"):
         return getattr(insights, kind[4:])(con, code)
     if kind == "clear":
@@ -118,29 +124,87 @@ def _english(con, text: str, out: dict) -> str:
     kind = out["intent"]
     if kind == "undo":
         return lang.say("undone" if out.get("undone") else "nothing_to_undo", "en")
-    en = _understand(con, text, "en")
+    if kind == "chat":
+        return out.get("reply_en") or out["reply"]
+    en = _understand(con, out.get("rewritten") or text, "en")
+    en.update(lat=out.get("lat"), lng=out.get("lng"))
     en.update(_answer(con, text, en, "en"))
     return en.get("reply", "")
 
 
-def _ask_ai(con, text: str, code: str) -> dict | None:
-    """With a Claude key: rewrite a sentence the rules couldn't read, then read it again. Without one: None."""
+def _needs_ai(out: dict) -> bool:
+    """The rules didn't get it: a sentence they couldn't read, or an item they couldn't place."""
+    if out.get("number") is not None:          # a bare number answers the question on screen
+        return False
+    if out["intent"] in ("unclear", "chat_other"):
+        return True
+    return any(l["status"] != "matched" for l in out.get("lines") or [])
+
+
+SIMPLE = {"ask_profit": "profit", "ask_stuck": "what is stuck", "ask_reorder": "what to reorder", "ask_today": "today",
+          "ask_best": "best seller", "credit": "credit", "yes": "yes", "no": "no", "undo": "undo"}
+PERIOD_LINE = {"yesterday": "sales yesterday", "week": "sales this week", "month": "sales this month"}
+
+
+def _n(x) -> str:
+    return f"{float(x):g}"
+
+
+def _ask_ai(con, text: str, code: str, rules: dict) -> dict | None:
+    """With a Claude key: work out what was meant, turn it into a line the rules read, and read that.
+    Prices, totals and stock still come from the shop's list, and nothing is saved without a yes. Without a key: None."""
     if not keys.status()["anthropic"]:
         return None
+    products = db.products(con)
     try:
-        line = keys.rewrite(text, [p["name"] for p in db.products(con)])
-    except (httpx.HTTPError, ValueError):
+        m = keys.understand(text, [p["name"] for p in products], nearby.TYPES)
+    except Exception:                          # no answer in time, network, a bad reply: keep what the rules said
         return None
-    if not line:
+    kind = m.get("intent")
+    by_name = {p["name"].lower(): p for p in products}
+    p = by_name.get((m.get("product") or "").strip().lower())
+    base = {"lang": code, "heard": text, "ai": True, "lat": rules.get("lat"), "lng": rules.get("lng")}
+    if kind == "chat":
+        reply = (m.get("reply") or "").strip()[:400]
+        return {**base, "intent": "chat", "reply": reply, "reply_en": (m.get("reply_en") or "").strip()[:400]} if reply else None
+    if kind == "ask_stock":
+        return {**base, "intent": "ask_stock", "product_id": p["id"]} if p else None
+    if kind == "price":
+        new = m.get("price")
+        if not p or not new or not 0 < new <= 100000:
+            return None
+        return {**base, "intent": "price", "product_id": p["id"], "name": p["name"], "old": p["price"], "new": new,
+                "cost": p["cost"], "reply": lang.say("price", code, name=parse._short(p["name"]), old=lang.rupees(p["price"]),
+                                                     new=lang.rupees(new))}
+    items = [i for i in m.get("items") or [] if (i.get("qty") or 0) > 0]
+    if any((i.get("product") or "").strip().lower() not in by_name for i in items):
+        return None                            # only names from the shop's own list; the rules handle new items
+    if kind == "sale" and items:
+        line = ", ".join(f"{_n(i['qty'])} {i['product']}" for i in items)
+        line += (f", total {_n(m['total'])}" if m.get("total") else "") + (f" {m['payment']}" if m.get("payment") else "")
+    elif kind == "stock_in" and items:
+        line = "received " + ", ".join(f"{_n(i['qty'])} {i['product']}" + (f" at {_n(i['cost'])}" if i.get("cost") else "")
+                                       for i in items)
+    elif kind == "ask_period" and m.get("period") in PERIOD_LINE:
+        line = PERIOD_LINE[m["period"]]
+    elif kind == "new_product" and m.get("product"):
+        line = f"add new product {m['product']}" + (f" price {_n(m['price'])}" if m.get("price") else "")
+    elif kind == "ask_near":
+        line = f"{m['near_kind']} near me" if m.get("near_kind") in nearby.TYPES else "shops near me"
+    elif kind == "clear":
+        line = "clear " + text
+    elif kind in SIMPLE:
+        line = SIMPLE[kind]
+    else:
         return None
-    out = _understand(con, line, "en")
-    if out.get("lines") and all(l["status"] == "matched" for l in out["lines"]):
-        out.update(lang=code, heard=text, rewritten=line)
-        key = "stock_in" if out["intent"] == "stock_in" else "sale"
-        if key == "sale" and not out.get("mismatch"):
-            out["reply"] = lang.say("sale", code, total=lang.rupees(out["total"]))
-        return out
-    return None
+    out = _understand(con, line, code)
+    want = {"new_product": ("new_product", "product_exists")}.get(kind, (kind,))
+    if out["intent"] not in want:
+        return None
+    if kind in ("sale", "stock_in") and not all(l["status"] == "matched" for l in out.get("lines") or []):
+        return None
+    out.update(base, rewritten=line)
+    return out
 
 
 # --- saving, undo, learning ------------------------------------------------------------------------------------------
@@ -346,7 +410,9 @@ async def bill(photo: UploadFile = File(...), lang_code: str = Form("")):
         names = [p["name"] for p in db.products(con)]
         try:
             items = keys.read_bill(data, photo.content_type or "image/jpeg", names)
-        except httpx.HTTPError as e:
+        except keys.KeyNotSet:
+            raise
+        except Exception as e:                 # Claude unreachable or a reply that isn't JSON
             raise HTTPException(502, f"Bill reader failed: {e}")
         if not items:
             code = lang_code or "en"

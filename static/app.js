@@ -139,7 +139,7 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
     }
   }
   let out;
-  try { out = await api("/api/understand", { text, lang: spokenLang, mode }); }
+  try { out = await api("/api/understand", { text, lang: spokenLang, mode, ...(here || {}) }); }
   catch (e) {
     me(text);
     const down = e instanceof TypeError;   // the browser couldn't connect at all: the server isn't running
@@ -150,8 +150,10 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   if (out.intent === "ignored") return;       // counter talk that wasn't a sale
   lastLang = out.lang || lastLang;
   me(text);
+  if (out.number != null && pending?.price?.(out.number)) return;   // the price for a new product, said out loud
   if (out.intent === "yes" || out.intent === "no") {
     if (pending?.[out.intent]) return pending[out.intent]();
+    if (out.intent === "yes" && pending?.addNew) return pending.addNew();   // "ಸೇರಿಸಿ": add the unknown item
     const message = pending ? "Review the highlighted items or total before saving." : "There’s no draft waiting for confirmation.";
     return bot(`<div class="reply">${message}</div>`);
   }
@@ -206,6 +208,12 @@ function entryCard(out) {
         : (CONFIRM[out.lang] || CONFIRM.en).replace("{t}", rs(state.total));
     }
     confirmation.yes = ready && !state.mismatch ? save : null;
+    const unknown = state.lines.findIndex((l) => l.status === "unknown");
+    confirmation.addNew = unknown < 0 ? null : () => {
+      el.querySelector(`[data-new][data-line="${unknown}"]`)?.click();
+      const l = state.lines[unknown];
+      if (l.ask_price) speak(l.ask_price, out.lang, l.ask_price_en);
+    };
   };
   const closeDraft = (label) => {
     phase = "done";
@@ -259,6 +267,14 @@ function entryCard(out) {
     el.querySelector("[data-state]").textContent = "No changes were made to stock.";
   };
   const confirmation = { yes: null, no: cancel };
+  // a price said while the new-product form is open fills it in and adds the product
+  confirmation.price = (n) => {
+    const f = el.querySelector("form.newform");
+    if (!f || !(n > 0)) return false;
+    f.querySelector('[name="price"]').value = n;
+    f.requestSubmit();
+    return true;
+  };
   el.addEventListener("click", async (ev) => {
     const b = ev.target.closest("button");
     if (!b || phase !== "draft" || correcting) return;
@@ -310,6 +326,10 @@ function entryCard(out) {
       Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: Number(d.price), score: 1,
         unit_cost: out.intent === "stock_in" ? (l.unit_cost || Number(d.cost) || null) : undefined });
       toast(`Added ${p.name}`); state.fixed = true; render();
+      if (confirmation.yes) {   // all items known now: read the total back, so "haudu" saves it
+        const t = rs(state.total);
+        speak((CONFIRM[out.lang] || CONFIRM.en).replace("{t}", t), out.lang, CONFIRM.en.replace("{t}", t));
+      }
       (el.querySelector("[data-save]") || el).focus();
       refreshDashboard();
     } catch (e) { toast(e.message); }
@@ -343,14 +363,30 @@ function undoTimer(box, entryId, code) {
   });
 }
 
+// The phone's location, only once the person taps "Use my location" (for "shops near me"); kept for this visit only.
+let here = null;
+function useLocation(text, lang) {
+  if (!navigator.geolocation) return toast("This browser can’t share its location.");
+  toast("Finding your location…");
+  navigator.geolocation.getCurrentPosition(
+    (p) => { here = { lat: p.coords.latitude, lng: p.coords.longitude }; heard(text, 1, "talk", lang); },
+    () => toast("Location not shared. Distances stay from Gandhi Circle."),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
 function tableCard(out) {
   const cols = out.columns || Object.keys(out.table?.[0] || {});
   const money = new Set(["sales", "profit", "locked", "profit_30d", "price"]);
-  const label = { name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
+  const cell = (c, v) => c === "map" ? (/^https:\/\/maps\.google\.com\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="white-space:nowrap">📍 Map</a>` : "")
+    : money.has(c) ? rs(v) : esc(v);
+  const label = { kind: "Type", dist: "Away", map: "", name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
     days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price" };
-  const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}">${money.has(c) ? rs(r[c]) : esc(r[c])}</td>`).join("")}</tr>`).join("");
-  bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
-    ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}`);
+  if (out.intent === "ask_near") label.name = "Shop";
+  const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}"${c === "dist" ? ' style="white-space:nowrap"' : ""}>${cell(c, r[c])}</td>`).join("")}</tr>`).join("");
+  const el = bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
+    ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}
+    ${out.intent === "ask_near" && out.from_centre ? '<div class="acts"><button class="go" data-here>📍 Use my location</button></div>' : ""}`);
+  el.querySelector("[data-here]")?.addEventListener("click", (ev) => { ev.target.disabled = true; useLocation(out.heard, out.lang); });
   speak(out.reply, out.lang, out.reply_en);
 }
 

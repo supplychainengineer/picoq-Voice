@@ -37,6 +37,8 @@ Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by d
 | `Add a new product Hide and Seek price 30` | A new product card; if it's already on the list (*Good Day biscuit*), Picoq says so instead. |
 | `Who owes me money?` / `Ramesh 200 udri` | Says plainly that udhaar (credit) isn't kept yet, rather than guessing. |
 
+| `Shops near me` / `Where can I get milk near me?` / `ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಬಂಕ್ ಎಲ್ಲಿ` / `sabzi kahan milega` / `దగ్గరలో బేకరీ` | The nearest of Gowribidanur's 27 shops on Picoq (milk, petrol, vegetables, fruits, flowers, bakery, grocery), with distance and a map link, spoken in the language asked. Distances are from Gandhi Circle until **📍 Use my location** is tapped. |
+
 Numbers that can't be right are caught: `0 Colgate` is asked again, and selling more than is on the shelf
 (*1000000 Lux*) shows the card with *Only 125 in stock: check the number.*
 
@@ -46,6 +48,21 @@ Every reply is shown and **spoken** in the language used. Browsers usually have 
 else that is said is kept.
 
 **Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
+
+## Connector for AI assistants
+
+`/mcp` is an MCP server (streamable HTTP, read-only, no key), so Claude or any assistant can answer "shops near me in
+Gowribidanur" from the same data:
+
+| Tool | Answers |
+|---|---|
+| `find_shops_near` | Nearest shops, optionally one type, from a location (`lat,lng`) or a landmark (*KSRTC Bus Stand*, *Gandhi Circle*, *BH Road*) |
+| `shop_products` | This shop's products, prices and whether they're in stock (never costs or margins) |
+| `shop_deals` | Deals the owner published by voice, newest first |
+
+In Claude: **Settings → Connectors → Add custom connector** → `https://<your-host>/mcp`. Then ask *"Where's the nearest
+milk parlour to the KSRTC bus stand in Gowribidanur?"* or *"Any shampoo deals in Gowribidanur?"*. The shop's own name and
+map point can be set with `PICOQ_SHOP_NAME`, `PICOQ_SHOP_LAT` and `PICOQ_SHOP_LNG`.
 
 ## When things go wrong
 
@@ -70,8 +87,8 @@ Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and 
 | Variable | What it adds | Without it |
 |---|---|---|
 | `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech; cuts speech at each pause | Chrome's speech recognition in the chosen language (Kannada, Telugu, Hindi or English) and the browser's voices |
-| `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and rewrites sentences the built-in rules can't read | Bill photos say "key not set"; everything else works |
-| `PICOQ_MODEL` | Claude model to use (default `claude-sonnet-5-5`) | |
+| `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and understands anything the built-in rules miss: any language or mix, misheard words, any request, small talk (see below) | Bill photos say "key not set"; the rules still answer everything they know |
+| `PICOQ_MODEL` | Claude model to use (default `claude-opus-5-5`) | |
 
 ## How it's built
 
@@ -80,7 +97,7 @@ app/lang.py      spoken numbers, command words and replies in Kannada, Telugu, H
 app/parse.py     what was said -> sale / stock in / question / deal; fuzzy product matching with confidence
 app/insights.py  profit by product, stuck stock, reorder list, today, deal pricing
 app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
-app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
+app/keys.py      optional Sarvam speech and Claude (bill photos, anything the rules miss)
 app/main.py      FastAPI routes
 static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
 tests/           python -m unittest discover -s tests
@@ -89,3 +106,17 @@ tests/           python -m unittest discover -s tests
 - **Stack:** Python 3.12, FastAPI, SQLite, plain HTML/JS.
 - **Data:** kept in a Docker volume (`picoq-data`). Delete the volume to start again with the sample shop.
 - **Prices:** all sample products and prices are invented for the demo.
+
+## Rules first, Claude when they miss
+
+Every sentence goes to the built-in rules first: instant, free, offline, and they never make up a price. When they can't
+place it (a word they don't know, a mix of languages, a misheard "houdu", small talk), and `ANTHROPIC_API_KEY` is set,
+Claude works out what was meant and names one of the app's own intents: a sale, stock in, a question, a price change, a
+new product, shops nearby, yes, no, undo or chat. The app turns that into a line the rules read and reads it again, so:
+
+- prices, totals and stock still come from the shop's list, and only products on the list are used;
+- nothing is saved without a yes, as before;
+- small talk gets a short reply in the speaker's own language and script;
+- if Claude is slow, unreachable or unsure, the rules' own answer stands.
+
+Claude runs at low effort to answer quickly, and with refusal fallback turned on (another model answers if one declines).

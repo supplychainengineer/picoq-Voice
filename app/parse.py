@@ -10,7 +10,7 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
-from . import lang
+from . import lang, nearby
 
 SURE, MAYBE = 0.80, 0.50
 
@@ -69,17 +69,24 @@ def _has(text: str, words: set[str]) -> bool:
     return any(f" {w} " in t or f" {w}s " in t or f" {w}es " in t for w in words)
 
 
+MISHEARD_YES = {"how do", "how du", "ho du", "how the", "who do", "hold you", "how to"}
+
+
 def intent(text: str) -> str:
     t = _norm(text)
     if not t:
         return "empty"
     toks = set(t.split())
-    if toks and toks <= lang.YES:
+    if t in MISHEARD_YES:               # the browser hears "houdu" as "how do"
         return "yes"
+    if toks and toks - {"it", "this", "that", "please"} and toks - {"it", "this", "that", "please"} <= lang.YES:
+        return "yes"                    # "haudu", "ಸೇರಿಸಿ", "add it"
     if toks and toks <= lang.NO:
         return "no"
     if _has(t, lang.UNDO) and len(toks) <= 5:
         return "undo"
+    if nearby.asks_near(text):        # "shops near me", "where can I get milk near me", "ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಎಲ್ಲಿ"
+        return "ask_near"
     if len(toks) <= 8:
         for kind, words in lang.CHAT.items():          # small talk, with no numbers outside the phrase itself
             said = [w for w in words if _has(t, {w})]
@@ -221,6 +228,8 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     by_id = {p["id"]: p for p in products}
     if kind == "ask_period":
         out["period"] = period_of(text)
+    if kind == "ask_near":
+        out["near_kind"] = nearby.kind_of(text)
     if kind == "price":
         return _price(out, text, by_id, aliases, code)
     if kind == "new_product":
@@ -236,6 +245,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
         return out
     items, extra = groups(text, kind)
     if not items:
+        said = [x for x in _tokens(text) if x not in lang.FILLER and x not in {",", "₹"}]
+        if said and all(lang.number(x) is not None for x in said):   # just a number: the price asked for, on screen
+            out["number"] = lang.combine([lang.number(x) for x in said])
         out.update(intent="unclear", reply=lang.say("again", code))
         return out
     if any(it["qty"] <= 0 for it in items):     # "0 Colgate": nothing to record, ask again
@@ -245,6 +257,9 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     for it in items:
         m = match(it["words"], aliases, by_id)
         line = {"qty": it["qty"], "heard": it["words"], "status": m["status"], "options": m["options"]}
+        if m["status"] != "matched":   # asked out loud if the owner says "add it" ("ಸೇರಿಸಿ")
+            line.update(ask_price=lang.say("product_noprice", code, name=it["words"]),
+                        ask_price_en=lang.say("product_noprice", "en", name=it["words"]))
         if m["status"] == "matched":
             p = by_id[m["product"]["id"]]
             line.update(product_id=p["id"], name=p["name"], score=m["product"]["score"])

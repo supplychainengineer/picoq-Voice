@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -228,3 +229,155 @@ class OffScript(unittest.TestCase):
         self.assertEqual(self.ask("delete the last sale")["intent"], "undo")
         self.assertEqual(self.ask("0 colgate")["intent"], "unclear")
         self.assertIn("check the number", self.ask("1000000 lux")["reply"])
+
+
+class NearMe(unittest.TestCase):
+    """'Shops near me' by voice, and the connector AI assistants use."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = TestClient(app)
+        cls.c.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.c.__exit__(None, None, None)
+
+    def ask(self, text, code="en", **where):
+        return self.c.post("/api/understand", json={"text": text, "lang": code, **where}).json()
+
+    def test_near_me_in_four_languages_by_type(self):
+        for text, code, kind in [("where can I get milk near me", "en", "milk parlour"), ("ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಬಂಕ್ ಎಲ್ಲಿ", "kn", "ಪೆಟ್ರೋಲ್ ಬಂಕ್"),
+                                 ("దగ్గరలో బేకరీ", "te", "బేకరీ"), ("sabzi kahan milega", "hi", "सब्ज़ी की दुकान")]:
+            out = self.ask(text, code)
+            self.assertEqual(out["intent"], "ask_near", text)
+            self.assertTrue(all(r["kind"] == kind for r in out["table"]), text)
+            self.assertTrue(out["table"][0]["map"].startswith("https://maps.google.com/?q="))
+        self.assertEqual(self.ask("2 colgate 1 lux")["intent"], "sale")          # sales are untouched
+
+    def test_nearest_from_the_phone_or_from_gandhi_circle(self):
+        at_bus_stand = self.ask("nearest petrol bunk", lat=13.6036, lng=77.5125)
+        self.assertEqual(at_bus_stand["table"][0]["name"], "Reliance Petrol Bunk")
+        self.assertFalse(at_bus_stand["from_centre"])
+        nowhere = self.ask("shops near me")
+        self.assertTrue(nowhere["from_centre"])
+        self.assertIn("Gandhi Circle", nowhere["reply"])
+        self.assertTrue(self.ask("shops near me", lat=12.97, lng=77.59)["from_centre"])   # Bengaluru: too far, town centre
+
+    def mcp(self, method, params=None, rid=1):
+        r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}})
+        self.assertEqual(r.status_code, 200)
+        return r.json()["result"]
+
+    def test_connector_for_ai_assistants(self):
+        self.assertEqual(self.mcp("initialize", {"protocolVersion": "2025-06-18"})["serverInfo"]["name"], "picoq-gowribidanur")
+        self.assertEqual(self.c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code, 202)
+        tools = {t["name"]: t for t in self.mcp("tools/list")["tools"]}
+        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "shop_deals"})
+        self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools.values()))
+        near = self.mcp("tools/call", {"name": "find_shops_near", "arguments": {"near": "KSRTC Bus Stand", "type": "milk", "limit": 2}})
+        self.assertEqual(near["structuredContent"]["shops"][0]["name"], "Nandini Parlour, KSRTC Bus Stand")
+        products = self.mcp("tools/call", {"name": "shop_products", "arguments": {"item": "colgate"}})["structuredContent"]
+        self.assertEqual(products["products"][0]["product"], "Colgate Charcoal 240g")
+        self.assertNotIn("cost", json.dumps(products))                       # what a customer sees, never margins
+        self.c.post("/api/deals", json={"title": "Head & Shoulders 340ml", "price": 429, "product_ids": [1]})
+        deals = self.mcp("tools/call", {"name": "shop_deals"})["structuredContent"]["deals"]
+        self.assertEqual((deals[0]["deal"], deals[0]["price_rupees"]), ("Head & Shoulders 340ml", 429))
+        self.assertEqual(self.c.get("/mcp").status_code, 405)
+
+
+class AddByVoice(unittest.TestCase):
+    """'ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ' -> not on the list -> 'ಸೇರಿಸಿ' opens the new product -> 'ನಲವತ್ತು' is its price."""
+
+    def test_unit_words_in_any_script_are_units_not_names(self):
+        for text in ("ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ", "రెండు కేజీ టమాట", "दो किलो टमाटर", "2 kg tomato"):
+            items, _ = parse.groups(text)
+            self.assertEqual((items[0]["qty"], len(items[0]["words"].split())), (2, 1), text)
+
+    def test_add_it_is_a_yes_and_a_spoken_price_is_a_number(self):
+        for text in ("ಸೇರಿಸಿ.", "add it", "జోడించండి", "जोड़ो", "haudu"):
+            self.assertEqual(parse.intent(text), "yes", text)
+        out = parse.understand("ನಲವತ್ತು", [], [], "kn")
+        self.assertEqual(out["number"], 40)
+        line = parse.understand("ಎರಡು ಕೆಜಿ ಟೊಮೆಟೊ", [], [], "kn")["lines"][0]
+        self.assertEqual(line["ask_price_en"], "What’s the selling price of ಟೊಮೆಟೊ?")
+
+
+class Conversational(unittest.TestCase):
+    """Rules first; anything they miss goes to Claude (mocked here), which only says what was meant."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(app)
+
+    def ask(self, text, code="kn"):
+        r = self.client.post("/api/understand", json={"text": text, "lang": code})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def claude(self, meaning):
+        from unittest import mock
+        from app import keys
+        full = {"intent": "unclear", "items": [], "total": None, "payment": "", "product": "", "price": None,
+                "period": "", "near_kind": "", "reply": "", "reply_en": ""}
+        if isinstance(meaning, Exception):
+            fake = mock.patch.object(keys, "understand", side_effect=meaning)
+        else:
+            fake = mock.patch.object(keys, "understand", return_value={**full, **meaning})
+        env = mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test"})
+        return fake, env
+
+    def run_with(self, meaning, text="ond nimisha aa saamaan kodi", code="kn"):
+        fake, env = self.claude(meaning)
+        with fake, env:
+            return self.ask(text, code)
+
+    def test_kannada_yes_and_no_words(self):
+        for text in ("houdu", "hodu", "ha", "hoon", "ಹೂಂ", "aytu", "ಆಯ್ತು", "save maadi", "sari maadi", "how do", "ok madi"):
+            self.assertEqual(parse.intent(text), "yes", text)
+        for text in ("beda", "ಬೇಡ", "illa beda", "nahi", "byada"):
+            self.assertEqual(parse.intent(text), "no", text)
+
+    def test_without_a_key_the_rules_answer(self):
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        out = self.ask("ond nimisha aa saamaan kodi")
+        self.assertNotIn("ai", out)
+
+    def test_a_sale_said_any_way_is_priced_from_the_list(self):
+        with db.connect() as con:
+            lux = next(p for p in db.products(con) if p["name"].startswith("Lux"))
+        out = self.run_with({"intent": "sale", "items": [{"product": lux["name"], "qty": 2, "cost": None}]})
+        self.assertEqual((out["intent"], out["lang"], out["ai"]), ("sale", "kn", True))
+        self.assertEqual(out["lines"][0]["product_id"], lux["id"])
+        self.assertEqual(out["total"], 2 * lux["price"])
+        with db.connect() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM entries WHERE heard=?", ("ond nimisha aa saamaan kodi",)).fetchone()[0], 0)
+
+    def test_questions_price_changes_and_places(self):
+        with db.connect() as con:
+            p = db.products(con)[0]
+        self.assertEqual(self.run_with({"intent": "ask_stock", "product": p["name"]})["product_id"], p["id"])
+        price = self.run_with({"intent": "price", "product": p["name"], "price": 99})
+        self.assertEqual((price["intent"], price["new"], price["old"]), ("price", 99, p["price"]))
+        self.assertEqual(self.run_with({"intent": "ask_period", "period": "week"})["intent"], "ask_period")
+        self.assertEqual(self.run_with({"intent": "ask_profit"})["intent"], "ask_profit")
+        near = self.run_with({"intent": "ask_near", "near_kind": "milk"})
+        self.assertEqual(near["intent"], "ask_near")
+        self.assertTrue(near["table"])
+        self.assertEqual(self.run_with({"intent": "yes"})["intent"], "yes")
+
+    def test_small_talk_gets_a_reply_in_their_language(self):
+        out = self.run_with({"intent": "chat", "reply": "ನಾನು ಚೆನ್ನಾಗಿದ್ದೀನಿ! ಇವತ್ತು ಏನು ಮಾರಿದ್ರಿ?", "reply_en": "I'm well! What did you sell today?"})
+        self.assertEqual((out["intent"], out["reply_en"]), ("chat", "I'm well! What did you sell today?"))
+
+    def test_made_up_products_and_failures_fall_back_to_the_rules(self):
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        rules = self.ask("ond nimisha aa saamaan kodi")
+        for meaning in ({"intent": "sale", "items": [{"product": "Unicorn Milk", "qty": 2, "cost": None}]},
+                        {"intent": "price", "product": "Unicorn Milk", "price": 5},
+                        {"intent": "ask_stock", "product": "Unicorn Milk"},
+                        {"intent": "unclear"}, RuntimeError("timeout")):
+            out = self.run_with(meaning)
+            self.assertNotIn("ai", out, meaning)
+            self.assertEqual(out["intent"], rules["intent"], meaning)

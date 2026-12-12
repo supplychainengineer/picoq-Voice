@@ -84,12 +84,17 @@ PAYMENT = {"ಯುಪಿಐ": "UPI", "యూపీఐ": "UPI", "यूपीआ�
            "नकद": "cash", "कैश": "cash", "ಕ್ಯಾಶ್": "cash", "క్యాష్": "cash"}
 TOTAL = _words("total|ottu|ಒಟ್ಟು|motham|mottam|మొత్తం|kul|कुल|टोटल|ಟೋಟಲ್|టోటల్")
 AT = _words("at|@|each|rate|ge|ಗೆ|ki|ka|के|की|ku|కు|wala|wale|वाला|वाले|per")
-YES = _words("yes|yeah|ok|okay|save|correct|right|haudu|howdu|ಹೌದು|sari|ಸರಿ|avunu|అవును|sare|సరే|haan|han|हाँ|हां|ठीक")
-NO = _words("no|nope|illa|ಇಲ್ಲ|ledu|లేదు|vaddu|వద్దు|nahi|nahin|नहीं|बेकार")
+YES = _words("add|serisi|ಸೇರಿಸಿ|ಸೇರಿಸು|jodinchu|జోడించు|జోడించండి|jodo|jod|जोड़ो|जोड़|जोडो|"
+             "yes|yeah|yep|ya|ok|okay|save|correct|right|done|haudu|howdu|houdu|hodu|haudhu|houdhu|ಹೌದು|ಹೌದ|ha|haa|haan|hoon|hoo|hu|ಹೂಂ|ಹೂ|ಹಾ|ಹಾಂ|"
+             "aytu|aythu|aitu|aithu|ಆಯ್ತು|ಆಯಿತು|sari|ಸರಿ|maadi|madi|ಮಾಡಿ|haaku|ಹಾಕು|ಹಾಕಿ|haki|"
+             "avunu|అవును|sare|సరే|cheyyi|చెయ్యి|chey|చేయి|han|हाँ|हां|हा|ठीक|theek|thik|kar|karo|करो|kardo|करदो|कर")
+NO = _words("no|nope|nah|dont|don't|illa|ಇಲ್ಲ|beda|bedi|byada|byeda|ಬೇಡ|ಬೇಡಿ|ಬ್ಯಾಡ|ledu|లేదు|vaddu|వద్దు|vaddhu|"
+            "nahi|nahin|nai|na|naa|mat|मत|ना|नहीं|नही|बेकार|wrong")
 UNDO = _words("undo|cancel|delete|remove|galat|गलत|tappu|ತಪ್ಪು|తప్పు|hindakke|ಹಿಂದಕ್ಕೆ|rad|venakki|వెనక్కి|wapas|vapas|वापस|रद्द")
 FILLER = _words("hi|hello|hey|namaste|namaskara|namaskaram|ನಮಸ್ಕಾರ|నమస్కారం|नमस्ते|thanks|please|","rupees|rupee|rs|rupaya|rupayi|ರೂಪಾಯಿ|rupayalu|రూపాయలు|రూపాయి|rupaye|रुपये|रुपए|and|mattu|ಮತ್ತು|inka|ఇంకా|"
                 "aur|और|the|of|for|sold|sale|maaride|ಮಾರಿದೆ|ammanu|అమ్మాను|becha|बेचा|bill|bills|piece|pieces|pcs|"
-                "pack|packet|packets|kg|g|gm|grams|ml|l|litre|liter|each|to|is|was|it|please|madam|sir|anna|akka|"
+                "pack|packet|packets|kg|kgs|kilo|kilos|g|gm|grams|ml|l|litre|liter|ಕೆಜಿ|ಕೇಜಿ|ಕಿಲೋ|ಕಿಲೊ|ಗ್ರಾಂ|ಲೀಟರ್|ಪ್ಯಾಕೆಟ್|"
+                "కేజీ|కేజి|కిలో|కిలోలు|గ్రాములు|లీటర్|ప్యాకెట్|किलो|केजी|ग्राम|लीटर|पैकेट|each|to|is|was|it|please|madam|sir|anna|akka|"
                 "bhaiya|ಅಣ್ಣ|అన్న|भैया|kodi|ಕೊಡಿ|ivvandi|ఇవ్వండి|dijiye|दीजिए|beku|ಬೇಕು|kavali|కావాలి|chahiye|चाहिए")
 
 # questions the owner asks (any one word, or phrase, is enough)
@@ -283,6 +288,14 @@ SAY = {
                    "te": " స్టాక్‌లో {stock} మాత్రమే ఉంది, సంఖ్య చూడండి.", "hi": " स्टॉक में सिर्फ़ {stock} हैं, गिनती देख लीजिए."},
     "warn_big": {"en": " That’s a lot: check the number.", "kn": " ತುಂಬಾ ಜಾಸ್ತಿ, ಸಂಖ್ಯೆ ನೋಡಿ.", "te": " చాలా ఎక్కువ, సంఖ్య చూడండి.",
                  "hi": " बहुत ज़्यादा है, गिनती देख लीजिए."},
+    "near": {"en": "Nearest {kind}: {name}, {dist} away.", "kn": "ಹತ್ತಿರದ {kind}: {name}, {dist} ದೂರ.",
+             "te": "దగ్గరి {kind}: {name}, {dist} దూరం.", "hi": "सबसे पास {kind}: {name}, {dist} दूर."},
+    "near_also": {"en": " Next: {name}, {dist}.", "kn": " ನಂತರ: {name}, {dist}.", "te": " తర్వాత: {name}, {dist}.",
+                  "hi": " उसके बाद: {name}, {dist}."},
+    "near_any": {"en": "Nearest shops: {list}.", "kn": "ಹತ್ತಿರದ ಅಂಗಡಿಗಳು: {list}.", "te": "దగ్గరి దుకాణాలు: {list}.",
+                 "hi": "सबसे पास की दुकानें: {list}."},
+    "near_centre": {"en": " Distances are from Gandhi Circle.", "kn": " ದೂರ ಗಾಂಧಿ ವೃತ್ತದಿಂದ.", "te": " దూరం గాంధీ సర్కిల్ నుండి.",
+                    "hi": " दूरी गांधी सर्किल से है."},
     "cancelled": {"en": "OK, not saved.", "kn": "ಸರಿ, ಸೇವ್ ಮಾಡಿಲ್ಲ.", "te": "సరే, సేవ్ చేయలేదు.", "hi": "ठीक है, सेव नहीं किया."},
 }
 
