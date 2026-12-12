@@ -467,3 +467,46 @@ class VoiceFirstUX(unittest.TestCase):
         for p in d["low_stock"]:
             self.assertEqual(set(p), {"name", "stock", "days_left"})
         self.assertIn("stock_updated", d)
+
+
+class BillAtTheCounter(unittest.TestCase):
+    """After a sale, "how much should they pay?" is the bill, not a product called "should they pay"."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(app)
+
+    def ask(self, text, code="", before=""):
+        return self.client.post("/api/understand", json={"text": text, "lang": code, "before": before}).json()
+
+    def test_asking_what_to_pay_is_the_bill(self):
+        for text in ("ಈಗ ಇವರು ಎಷ್ಟು ಪೇ ಮಾಡಬೇಕು?", "how much should he pay now", "ಎಷ್ಟು ಆಯ್ತು", "kitna hua", "ఎంత ఇవ్వాలి"):
+            self.assertEqual(self.ask(text)["intent"], "ask_bill", text)
+        for text, kind in (("how much did I sell today", "ask_today"), ("total sales this week", "ask_period"),
+                           ("how much Colgate do I have", "ask_stock"), ("do you have Horlicks", "not_listed")):
+            self.assertEqual(self.ask(text, "en")["intent"], kind, text)
+
+    def test_the_bill_is_the_last_sale_recorded(self):
+        line = self.ask("1 Maggi", "en")["lines"][0]
+        self.client.post("/api/save", json={"kind": "sale", "total": 15, "lines": [
+            {"product_id": line["product_id"], "qty": 1, "unit_price": line["unit_price"]}]})
+        out = self.ask("ಈಗ ಇವರು ಎಷ್ಟು ಪೇ ಮಾಡಬೇಕು?", "kn")
+        self.assertEqual(out["reply"], "ಈ ಬಿಲ್: 1 Maggi 70g, ₹15.")
+        self.assertEqual(out["reply_en"], "This bill: 1 Maggi 70g, ₹15.")
+
+    def test_a_long_question_is_not_taken_for_a_product_name(self):
+        self.assertNotEqual(self.ask("is there anything else my customer wants today", "en")["intent"], "not_listed")
+
+    def test_claude_hears_what_picoq_said_before(self):
+        from unittest import mock
+        from app import keys
+        seen = {}
+
+        def meaning(text, names, kinds, before=""):
+            seen["before"] = before
+            return {"intent": "unclear", "items": [], "total": None, "payment": "", "product": "", "price": None,
+                    "period": "", "near_kind": "", "reply": "", "reply_en": ""}
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test"}), mock.patch.object(keys, "understand", side_effect=meaning):
+            self.ask("blorp flim", "en", before="2 Maggi, ₹30. Confirm?")
+        self.assertEqual(seen["before"], "2 Maggi, ₹30. Confirm?")

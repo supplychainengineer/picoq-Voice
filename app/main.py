@@ -100,6 +100,7 @@ class Heard(BaseModel):
     mode: str = "talk"          # talk | counter (counter listening keeps sales only)
     lat: float | None = Field(default=None, ge=-90, le=90)      # the phone's location, for "shops near me" (optional)
     lng: float | None = Field(default=None, ge=-180, le=180)
+    before: str = Field(default="", max_length=400)   # what Picoq said just before, so a follow-up can be read
 
 
 def _understand(con, text: str, code: str) -> dict:
@@ -118,7 +119,7 @@ def understand(h: Heard):
         if h.mode == "counter" and out["intent"] != "sale":
             return {"intent": "ignored", "lang": code, "heard": h.text}   # counter talk that isn't a sale is dropped
         if _needs_ai(out):
-            out = _ask_ai(con, h.text, code, out) or out
+            out = _ask_ai(con, h.text, code, out, h.before) or out
             if h.mode == "counter" and out["intent"] != "sale":
                 return {"intent": "ignored", "lang": code, "heard": h.text}
         kind = out["intent"]
@@ -171,7 +172,7 @@ def _needs_ai(out: dict) -> bool:
 
 
 SIMPLE = {"ask_profit": "profit", "ask_stuck": "what is stuck", "ask_reorder": "what to reorder", "ask_today": "today",
-          "ask_best": "best seller", "credit": "credit", "yes": "yes", "no": "no", "undo": "undo"}
+          "ask_best": "best seller", "ask_bill": "how much to pay", "credit": "credit", "yes": "yes", "no": "no", "undo": "undo"}
 PERIOD_LINE = {"yesterday": "sales yesterday", "week": "sales this week", "month": "sales this month"}
 
 
@@ -179,14 +180,14 @@ def _n(x) -> str:
     return f"{float(x):g}"
 
 
-def _ask_ai(con, text: str, code: str, rules: dict) -> dict | None:
+def _ask_ai(con, text: str, code: str, rules: dict, before: str = "") -> dict | None:
     """With a Claude key: work out what was meant, turn it into a line the rules read, and read that.
     Prices, totals and stock still come from the shop's list, and nothing is saved without a yes. Without a key: None."""
     if not keys.status()["anthropic"]:
         return None
     products = db.products(con)
     try:
-        m = keys.understand(text, [p["name"] for p in products], nearby.TYPES)
+        m = keys.understand(text, [p["name"] for p in products], nearby.TYPES, before)
     except Exception:                          # no answer in time, network, a bad reply: keep what the rules said
         return None
     kind = m.get("intent")

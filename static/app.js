@@ -19,6 +19,7 @@ try { listenLang = localStorage.getItem("picoq-lang") || "kn"; } catch (e) { /* 
 let lastLang = "en";
 let keys = { sarvam: false, anthropic: false };
 let pending = null;       // the card waiting for "yes" / Save
+let lastSaid = "";        // what Picoq said last: sent along so a follow-up ("how much is that?") can be read
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -115,6 +116,7 @@ let currentUtterance = null;   // kept so Chrome doesn't drop it half-way
 
 async function speak(text, lang, textEn = "") {
   if (!text) return;
+  lastSaid = String(text).slice(0, 400);
   if (keys.sarvam) {
     try {
       const { audio } = await api("/api/tts", { text, lang });
@@ -161,7 +163,7 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   let out;
   const mine = mode === "counter" ? null : me(text);   // counter talk shows only once it turns out to be a sale
   const wait = mode === "counter" ? { done() {} } : thinking();
-  try { out = await api("/api/understand", { text, lang: spokenLang, mode, ...(here || {}) }); }
+  try { out = await api("/api/understand", { text, lang: spokenLang, mode, before: lastSaid, ...(here || {}) }); }
   catch (e) {
     wait.done();
     if (!mine) me(text);
@@ -180,6 +182,11 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
     if (out.intent === "yes" && pending?.addNew) return pending.addNew();   // "ಸೇರಿಸಿ": add the unknown item
     const message = pending ? "Review the highlighted items or total before saving." : "There’s no draft waiting for confirmation.";
     return bot(`<div class="reply">${message}</div>`);
+  }
+  if (out.intent === "ask_bill" && pending?.readBack?.()) {   // the sale on screen isn't saved yet: its total is the answer
+    const r = pending.readBack();
+    bot(`<div class="reply">${esc(r.text)}</div><span class="hint">Not saved yet.</span>`);
+    return speak(r.text, out.lang, r.en);
   }
   if (out.intent === "sale" || out.intent === "stock_in") return entryCard(out);
   if (out.intent.startsWith("ask_")) return tableCard(out);
@@ -322,7 +329,7 @@ function entryCard(out) {
     closeDraft("Cancelled");
     el.querySelector("[data-state]").textContent = "No changes were made to stock.";
   };
-  const confirmation = { yes: null, no: cancel, el, title: "Confirm transaction",
+  const confirmation = { yes: null, no: cancel, el, title: "Confirm transaction", readBack: () => (isSale && allMatched() ? readBack() : null),
     summary: () => allMatched()
       ? `${isSale ? "Sale" : "Stock in"} · ${items()}${usesCost() ? "" : ` · ${rs(state.total)}`}`
       : `Check “${state.lines.find((l) => l.status !== "matched")?.heard || "item"}” first` };

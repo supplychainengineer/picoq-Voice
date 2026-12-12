@@ -96,6 +96,9 @@ def intent(text: str) -> str:
                     rest = rest.replace(" " + w + " ", " ")
                 if not any(lang.number(x) is not None for x in rest.split()):
                     return kind
+    if (_has(t, lang.BILL_HOW) and _has(t, lang.BILL_WHAT) and len(toks) <= 9 and not numbers_in(toks)
+            and not period_of(t) and not _has(t, lang.ASK["today"] | lang.ASK["profit"])):
+        return "ask_bill"             # "how much should they pay?": the bill at the counter, not a product
     if _has(t, lang.CREDIT):          # udhaar isn't kept yet: say so, never record it as a sale
         return "credit"
     english_q = bool(toks & {"i", "you", "we", "what", "how", "should", "did"})   # "what do I ..." : "do" isn't two
@@ -117,6 +120,10 @@ def intent(text: str) -> str:
     if _has(t, lang.PRICE) and _number_runs(t.split()) == 1:
         return "price"
     return "sale"
+
+
+def numbers_in(toks) -> bool:
+    return any(lang.number(x) is not None for x in toks if x not in {"do", "ek"})
 
 
 def period_of(text: str) -> str | None:
@@ -257,7 +264,7 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
             return out
         name = _question_words(text)
         name = name.title() if name.isascii() else name
-        if name:                                # "do you have iPhone": not on the list, and say how to add it
+        if name and len(name.split()) <= 3:     # a product name is short; a longer leftover is a sentence the rules missed                                # "do you have iPhone": not on the list, and say how to add it
             out.update(intent="not_listed", name=name, reply=lang.say("not_listed", code, name=name))
             return out
     if kind not in ("sale", "stock_in"):
