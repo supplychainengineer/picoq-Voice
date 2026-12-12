@@ -144,6 +144,9 @@ def dashboard(con) -> dict:
         "days": [{"date": day, "revenue": totals.get(day, EMPTY_SALES)["revenue"]} for day in dates],
         "product_count": con.execute("SELECT COUNT(*) FROM products").fetchone()[0],
         "recent": list(recent.values()),
+        "low_stock": [{"name": r["name"], "stock": r["stock"], "days_left": r["days_left"]}
+                      for r in sorted(reorder(con, "en")["table"], key=lambda r: r["days_left"])[:3]],
+        "stock_updated": (con.execute("SELECT MAX(at) FROM entries WHERE undone=0").fetchone()[0]),
     }
 
 

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS entries(
 CREATE TABLE IF NOT EXISTS lines(
   id INTEGER PRIMARY KEY, entry_id INTEGER NOT NULL REFERENCES entries(id), product_id INTEGER NOT NULL REFERENCES products(id),
   qty REAL NOT NULL, unit_price REAL NOT NULL, unit_cost REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS deals(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, price REAL NOT NULL, product_ids TEXT NOT NULL, created_at TEXT NOT NULL);
 """
@@ -89,6 +90,10 @@ def connect():
 def init(seed: bool = True) -> None:
     with connect() as con:
         con.executescript(SCHEMA)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(entries)")}
+        if "client_id" not in cols:     # one id per draft on the phone, so a retried save is never counted twice
+            con.execute("ALTER TABLE entries ADD COLUMN client_id TEXT")
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL")
         if seed and not con.execute("SELECT 1 FROM products LIMIT 1").fetchone():
             fill_sample(con)
 

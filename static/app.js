@@ -10,6 +10,10 @@ const EXAMPLES = [
 const LOW_CONFIDENCE = 0.6;
 const CONFIRM = { en: "Total {t}. Save?", kn: "ಒಟ್ಟು {t}. ಸೇವ್ ಮಾಡಲೇ?", te: "మొత్తం {t}. సేవ్ చేయనా?", hi: "कुल {t}. सेव करूँ?" };
 const UNDO_SECONDS = 10;
+// short read-back before anything is saved: "2 Maggi, ₹30. Confirm?"
+const SHORT_CONFIRM = { en: "{x}. Confirm?", kn: "{x}. ಸರಿನಾ?", te: "{x}. సరేనా?", hi: "{x}. ठीक है?" };
+const shortName = (name) => String(name || "").replace(/\s+\d+(\.\d+)?\s*(g|gm|gms|kg|ml|l|ltr|litre)\b.*$/i, "").trim() || name;
+const newId = () => (window.crypto?.randomUUID?.() || `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 let listenLang = "kn";    // what the mic listens for: Kannada by default; the language buttons change it
 try { listenLang = localStorage.getItem("picoq-lang") || "kn"; } catch (e) { /* storage blocked */ }
 let lastLang = "en";
@@ -188,12 +192,27 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
 
 function entryCard(out) {
   const el = bot("");
-  const state = { lines: out.lines.map((l) => ({ ...l })), total: out.total, payment: out.payment, mismatch: out.mismatch };
+  const state = { lines: out.lines.map((l) => ({ ...l })), total: out.total, payment: out.payment, mismatch: out.mismatch, editing: false, failed: false };
+  const clientId = newId();   // the same id on every try: the server records this draft once, however often it's sent
+  const isSale = out.intent === "sale";
+  const unitOf = (l) => (isSale ? l.unit_price : l.unit_cost) || 0;
+  const itemTotal = () => state.lines.reduce((s, l) => s + l.qty * unitOf(l), 0);
+  const allMatched = () => state.lines.length > 0 && state.lines.every((l) => l.status === "matched");
+  // a sale said with its amount ("two Maggi for thirty rupees") keeps the amount that was said
+  if (isSale && !state.mismatch && allMatched() && out.total != null && Math.abs(out.total - itemTotal()) > 0.001) state.chosenTotal = out.total;
   let phase = "draft";
   let correcting = false;
+  const items = () => {
+    const names = state.lines.filter((l) => l.status === "matched").map((l) => `${number.format(l.qty)} ${shortName(l.name)}`);
+    return names.length > 2 ? `${names.slice(0, 2).join(", ")} + ${names.length - 2} more` : names.join(", ");
+  };
+  const usesCost = () => !isSale && state.lines.some((l) => !l.unit_cost);
+  const readBack = () => {
+    const x = `${items()}${usesCost() ? "" : `, ${rs(state.total)}`}`;
+    return { text: (SHORT_CONFIRM[out.lang] || SHORT_CONFIRM.en).replace("{x}", x), en: SHORT_CONFIRM.en.replace("{x}", x) };
+  };
   const render = () => {
-    const ready = state.lines.length > 0 && state.lines.every((l) => l.status === "matched");
-    const isSale = out.intent === "sale";
+    const ready = allMatched();
     const usesCurrentCost = !isSale && state.lines.some((line) => !line.unit_cost);
     const rows = state.lines.map((l, i) => {
       if (l.status === "matched") {
@@ -208,50 +227,63 @@ function entryCard(out) {
     const head = `<tr><th>Item</th><th class="n">Qty</th><th class="n">${isSale ? "Price" : "Cost"}</th><th class="n">Amount</th></tr>`;
     let foot = "";
     if (ready) {
-      const calc = state.lines.reduce((s, l) => s + l.qty * ((isSale ? l.unit_price : l.unit_cost) || 0), 0);
+      const calc = itemTotal();
       state.total = state.chosenTotal ?? calc;
       foot = `<div class="total"><span>Total${state.payment ? ` · ${esc(state.payment)}` : ""}</span><span data-total-display>${usesCurrentCost ? "Uses current cost" : rs(state.total)}</span></div>`;
-      if (state.mismatch) {
+      if (state.editing) {
+        const qtys = state.lines.map((l, i) => `<label><span>${esc(shortName(l.name))}</span><input name="q${i}" type="number" inputmode="numeric" min="1" step="1" value="${l.qty}" required></label>`).join("");
+        foot += `<form class="fixform" data-fix><p class="fix-note">Change what’s wrong. Nothing is saved until you confirm.</p>${qtys}
+          ${isSale ? `<label><span>Amount ₹</span><input name="amount" type="number" inputmode="decimal" min="0" step="0.5" value="${state.total}" required></label>` : ""}
+          <div class="acts"><button class="go">Update</button><button type="button" data-fix-back>Back</button></div></form>`;
+      } else if (state.mismatch) {
         foot += `<div class="acts"><button class="pick" data-total="${state.mismatch.calc}">${rs(state.mismatch.calc)} (item total)</button><button class="pick" data-total="${state.mismatch.said}">${rs(state.mismatch.said)} (spoken total)</button><button data-cancel>Cancel</button></div>`;
       } else {
-        foot += `<div class="acts"><button class="go" data-save>Save ${isSale ? "sale" : "stock"}</button><button data-cancel>Cancel</button></div>`;
+        foot += `<div class="acts"><button class="go" data-save>${state.failed ? "Try again" : `Confirm ${isSale ? "sale" : "stock"}`}</button><button data-correct>Correct</button><button data-cancel>Cancel</button></div>`;
       }
     } else {
       foot = '<div class="acts"><button data-cancel>Cancel</button></div>';
     }
-    el.innerHTML = `<span class="tag">${isSale ? "Sale draft" : "Stock draft"}</span>
+    const box = el.querySelector("[data-state]");
+    const kept = box ? box.innerHTML : "";
+    el.innerHTML = `<span class="tag">${isSale ? "Sale · not saved yet" : "Stock · not saved yet"}</span>
       <div class="reply">${esc(out.reply || "")}</div>
       <div class="table-wrap"><table class="lines">${head}${rows}</table></div>${foot}<div class="state" role="status" data-state></div>`;
-    if (ready && state.fixed) {
-      el.querySelector(".reply").textContent = usesCurrentCost
-        ? "Review this delivery before saving."
-        : (CONFIRM[out.lang] || CONFIRM.en).replace("{t}", rs(state.total));
-    }
-    confirmation.yes = ready && !state.mismatch ? save : null;
+    if (kept) el.querySelector("[data-state]").innerHTML = kept;
+    if (ready && state.fixed) el.querySelector(".reply").textContent = readBack().en;
+    confirmation.yes = ready && !state.mismatch && !state.editing ? save : null;
+    confirmation.failed = state.failed;
     const unknown = state.lines.findIndex((l) => l.status === "unknown");
     confirmation.addNew = unknown < 0 ? null : () => {
       el.querySelector(`[data-new][data-line="${unknown}"]`)?.click();
       const l = state.lines[unknown];
       if (l.ask_price) speak(l.ask_price, out.lang, l.ask_price_en);
     };
+    confirmation.correct = ready && !state.mismatch ? correct : null;
+    renderNeeds();
+  };
+  const correct = () => {
+    if (phase !== "draft" || correcting || !allMatched()) return;
+    state.editing = true;
+    render();
+    el.querySelector(".fixform input")?.focus();
   };
   const closeDraft = (label) => {
     phase = "done";
-    if (pending === confirmation) pending = null;
+    closeWaiting(confirmation);
     if (el.contains(document.activeElement)) el.focus({ preventScroll: true });
     el.querySelector(".tag").textContent = label;
     el.querySelector(".reply").remove();
     el.querySelectorAll(".acts, .newform").forEach((controls) => controls.remove());
   };
   const save = async () => {
-    if (phase !== "draft" || correcting || !confirmation.yes) return;
+    if (phase !== "draft" || correcting || state.editing || !confirmation.yes) return;
     phase = "saving";
-    const body = { kind: out.intent, payment: state.payment, total: out.intent === "sale" ? state.total : undefined, heard: out.heard, lang: out.lang, source: out.source || "voice",
+    const body = { client_id: clientId, kind: out.intent, payment: state.payment, total: out.intent === "sale" ? state.total : undefined, heard: out.heard, lang: out.lang, source: out.source || "voice",
       lines: state.lines.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_price: l.unit_price, unit_cost: l.unit_cost })) };
     const box = el.querySelector("[data-state]");
     if (!navigator.onLine) {
       if (queue(body)) {
-        closeDraft("Saved on this device");
+        closeDraft(isSale ? "Sale kept on this phone" : "Stock kept on this phone");
         box.textContent = "Queued to sync when you’re back online.";
       } else {
         phase = "draft";
@@ -264,7 +296,10 @@ function entryCard(out) {
     box.textContent = "Saving…";
     try {
       const res = await api("/api/save", body);
-      closeDraft(out.intent === "sale" ? "Sale saved" : "Stock saved");
+      state.failed = false;
+      closeDraft(isSale ? "Sale recorded" : "Stock recorded");
+      el.querySelector(".tag").classList.add("is-done");
+      toast(isSale ? `Sale recorded · ${rs(res.total)}` : "Stock recorded");
       el.querySelector("[data-total-display]").textContent = rs(res.total);
       const stock = Object.entries(res.stock).map(([n, s]) => `${n}: ${s}`).join(" · ");
       box.innerHTML = `${esc(res.reply)} <button data-undo>Undo (${UNDO_SECONDS})</button><span class="hint">Stock now ${esc(stock)}</span>`;
@@ -273,20 +308,24 @@ function entryCard(out) {
       refreshDashboard();
     } catch (e) {
       phase = "draft";
-      buttons.forEach((button) => { button.disabled = false; });
-      const message = e.status < 500
-        ? `Couldn’t save: ${e.message}`
-        : "Couldn’t confirm the save. Check recent activity before trying again.";
-      box.innerHTML = `<span class="warn">${esc(message)}</span>`;
+      const known = e.status && e.status < 500;   // the server said what's wrong with it
+      state.failed = !known;
+      box.innerHTML = `<span class="warn"><b>Not saved.</b> ${esc(known ? e.message : "Picoq couldn’t reach the shop’s records.")}</span>`
+        + (known ? "" : '<span class="hint">Try again is safe: this sale is only ever counted once.</span>');
+      render();
+      setPending(confirmation);
       refreshDashboard();
     }
   };
   const cancel = () => {
     if (phase !== "draft" || correcting) return;
-    closeDraft("Draft cancelled");
+    closeDraft("Cancelled");
     el.querySelector("[data-state]").textContent = "No changes were made to stock.";
   };
-  const confirmation = { yes: null, no: cancel };
+  const confirmation = { yes: null, no: cancel, el, title: "Confirm transaction",
+    summary: () => allMatched()
+      ? `${isSale ? "Sale" : "Stock in"} · ${items()}${usesCost() ? "" : ` · ${rs(state.total)}`}`
+      : `Check “${state.lines.find((l) => l.status !== "matched")?.heard || "item"}” first` };
   // a price said while the new-product form is open fills it in and adds the product
   confirmation.price = (n) => {
     const f = el.querySelector("form.newform");
@@ -299,6 +338,8 @@ function entryCard(out) {
     const b = ev.target.closest("button");
     if (!b || phase !== "draft" || correcting) return;
     if (b.hasAttribute("data-save")) return save();
+    if (b.hasAttribute("data-correct")) return correct();
+    if (b.hasAttribute("data-fix-back")) { state.editing = false; render(); return el.querySelector("[data-save]")?.focus(); }
     if (b.hasAttribute("data-cancel")) return cancel();
     if (b.dataset.total) {   // the owner settled the total
       state.chosenTotal = Number(b.dataset.total); state.mismatch = null; state.fixed = true;
@@ -334,9 +375,31 @@ function entryCard(out) {
       el.querySelector(`[data-form="${i}"] input`).focus();
     }
   });
+  el.addEventListener("input", (ev) => {   // a new quantity moves the amount with it, until the amount is typed
+    const f = ev.target.form;
+    if (!f?.hasAttribute("data-fix")) return;
+    if (ev.target.name === "amount") { f.dataset.amountTyped = "1"; return; }
+    if (!isSale || f.dataset.amountTyped) return;
+    const sum = state.lines.reduce((s, l, i) => s + (Number(f.elements[`q${i}`].value) || 0) * unitOf(l), 0);
+    f.elements.amount.value = Math.round(sum * 100) / 100;
+  });
   el.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     if (phase !== "draft" || correcting) return;
+    if (ev.target.hasAttribute("data-fix")) {   // the corrected draft: shown again and read back, still not saved
+      const f = ev.target;
+      state.lines.forEach((l, i) => { l.qty = Math.max(1, Math.round(Number(f.elements[`q${i}`].value) || l.qty)); });
+      if (isSale) {
+        const amount = Number(f.elements.amount.value);
+        state.chosenTotal = Math.abs(amount - itemTotal()) > 0.001 ? amount : undefined;
+      }
+      state.editing = false; state.fixed = true; state.mismatch = null;
+      render();
+      setPending(confirmation);
+      const r = readBack();
+      speak(r.text, out.lang, r.en);
+      return (el.querySelector("[data-save]") || el).focus();
+    }
     const f = ev.target, l = state.lines[f.dataset.newform];
     const d = Object.fromEntries(new FormData(f));
     const button = f.querySelector("button");
@@ -346,9 +409,9 @@ function entryCard(out) {
       Object.assign(l, { status: "matched", product_id: p.id, name: p.name, unit_price: Number(d.price), score: 1,
         unit_cost: out.intent === "stock_in" ? (l.unit_cost || Number(d.cost) || null) : undefined });
       toast(`Added ${p.name}`); state.fixed = true; render();
-      if (confirmation.yes) {   // all items known now: read the total back, so "haudu" saves it
-        const t = rs(state.total);
-        speak((CONFIRM[out.lang] || CONFIRM.en).replace("{t}", t), out.lang, CONFIRM.en.replace("{t}", t));
+      if (confirmation.yes) {   // all items known now: read it back, so "haudu" saves it
+        const r = readBack();
+        speak(r.text, out.lang, r.en);
       }
       (el.querySelector("[data-save]") || el).focus();
       refreshDashboard();
@@ -356,8 +419,9 @@ function entryCard(out) {
     finally { correcting = button.disabled = false; }
   });
   render();
-  pending = confirmation;
-  speak(out.reply, out.lang, out.reply_en);
+  setPending(confirmation);
+  if (confirmation.yes) { const r = readBack(); speak(r.text, out.lang, r.en); }
+  else speak(out.reply, out.lang, out.reply_en);
 }
 
 function undoTimer(box, entryId, code) {
@@ -422,7 +486,7 @@ function dealCard(out) {
   const box = el.querySelector("[data-state]");
   const controls = el.querySelector(".acts");
   const close = () => {
-    if (pending === confirmation) pending = null;
+    closeWaiting(confirmation);
     controls.remove();
   };
   const publish = async (bundle) => {
@@ -453,8 +517,8 @@ function dealCard(out) {
   el.querySelector("[data-single]").onclick = () => publish(false);
   el.querySelector("[data-bundle]").onclick = () => publish(true);
   el.querySelector("[data-cancel]").onclick = cancel;
-  const confirmation = { yes: () => publish(false), no: cancel };
-  pending = confirmation;
+  const confirmation = { yes: () => publish(false), no: cancel, el, title: "Confirm deal", summary: () => `Publish ${d.name} at ${rs(d.price)}` };
+  setPending(confirmation);
   speak(out.reply, out.lang, out.reply_en);
 }
 
@@ -468,7 +532,7 @@ function productCard(out) {
     <div class="acts"><button class="go" data-save>${isPrice ? `Change to ${rs(out.new)}` : "Add product"}</button><button data-cancel>Cancel</button></div><div class="state" data-state></div>`);
   let busy = false;
   const box = el.querySelector("[data-state]"), controls = el.querySelector(".acts");
-  const close = () => { if (pending === confirmation) pending = null; controls.remove(); };
+  const close = () => { closeWaiting(confirmation); controls.remove(); };
   const save = async () => {
     if (busy || !controls.isConnected) return;
     busy = true;
@@ -489,18 +553,75 @@ function productCard(out) {
   const cancel = () => { if (busy || !controls.isConnected) return; close(); box.textContent = "Not changed."; };
   el.querySelector("[data-save]").onclick = save;
   el.querySelector("[data-cancel]").onclick = cancel;
-  const confirmation = { yes: save, no: cancel };
-  pending = confirmation;
+  const confirmation = { yes: save, no: cancel, el, title: isPrice ? "Confirm price change" : "Confirm new product",
+    summary: () => isPrice ? `${shortName(out.name)}: ${rs(out.old)} → ${rs(out.new)}` : `${out.name} at ${rs(out.price)}` };
+  setPending(confirmation);
   speak(out.reply, out.lang, out.reply_en);
 }
+
+// --- what needs the shopkeeper --------------------------------------------------------------------------------------
+// Every draft waits here until it is confirmed or cancelled: nothing is saved on silence. The one being asked about
+// shows in the amber row under the mic; the rest (put off with "Later", or not saved) are listed under "Needs you".
+const waiting = new Set();
+let attentionItems = [];
+function setPending(c) {
+  if (c) waiting.add(c);
+  pending = c;
+  renderNeeds();
+}
+function closeWaiting(c) {
+  waiting.delete(c);
+  if (pending === c) pending = null;
+  renderNeeds();
+}
+function review(c) {
+  workspace.hidden = false;
+  viewResults.hidden = true;
+  setPending(c);
+  c.el.scrollIntoView({ block: "center", behavior: "smooth" });
+  c.el.focus({ preventScroll: true });
+}
+function renderNeeds() {
+  const c = pending && waiting.has(pending) ? pending : null;
+  for (const id of ["vs-confirm", "dock-confirm"]) {
+    const box = $(id);
+    if (!box) continue;
+    box.hidden = !c;
+    if (!c) continue;
+    box.querySelector("strong").textContent = c.failed ? "Not saved: try again" : c.title || "Confirm transaction";
+    box.querySelector("[id$=confirm-text]").textContent = c.summary();
+    box.querySelector('[data-needs="correct"]').hidden = !c.correct;
+    const go = box.querySelector('[data-needs="confirm"]');
+    go.lastChild.textContent = c.yes ? (c.failed ? "Try again" : "Confirm") : "Review";
+  }
+  document.body.classList.toggle("needs-confirm", !!c);
+  attentionItems = [...waiting].filter((w) => w !== c);
+  const rows = attentionItems.map((w, i) => `<li class="${w.failed ? "is-failed" : ""}"><span><strong>${w.failed ? "Not saved" : "Waiting for you"}</strong>${esc(w.summary())}</span><button type="button" data-review="${i}">Review</button></li>`);
+  const q = queued().length;
+  if (q) rows.push(`<li class="is-queued"><span><strong>Kept on this phone</strong>${q} ${q === 1 ? "entry syncs" : "entries sync"} when you’re back online</span></li>`);
+  $("attention-list").innerHTML = rows.join("") || '<li class="attention-empty">Nothing needs you right now.</li>';
+}
+document.addEventListener("click", (e) => {
+  const r = e.target.closest("[data-review]");
+  if (r) return review(attentionItems[Number(r.dataset.review)]);
+  const b = e.target.closest("[data-needs]");
+  const c = pending;
+  if (!b || !c) return;
+  const act = b.dataset.needs;
+  if (act === "confirm") return c.yes ? c.yes() : review(c);
+  if (act === "correct") { review(c); return c.correct?.(); }
+  if (act === "cancel") return c.no?.();
+  if (act === "later") { pending = null; renderNeeds(); toast("Kept under Needs you. Nothing saved yet."); }
+});
 
 // --- offline queue ---------------------------------------------------------------------------------------------------
 const QUEUE_KEY = "picoq-queue";
 let flushing = false;
-const queued = () => JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+const queued = () => { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch { return []; } };
 function queue(body) {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify([...queued(), body]));
+    renderNeeds();
     return true;
   } catch {
     return false;
@@ -521,7 +642,8 @@ async function flush() {
     toast(`Couldn’t sync queued entries: ${e.message}`);
   } finally {
     flushing = false;
-    if (synced) refreshDashboard();
+    renderNeeds();
+    if (synced) { refreshDashboard(); toast(`${synced} saved ${synced === 1 ? "entry" : "entries"} synced`); }
   }
 }
 
@@ -537,23 +659,58 @@ function live(text) {
   const d = $("dock-live"); if (d) { d.hidden = !text; d.textContent = text || ""; }
 }
 
-// one place says what the mic is doing: idle, listening, Picoq thinking, Picoq speaking (hero button and phone dock)
-let micBusy = "";
-function setMicState(busy = "") {
-  micBusy = busy;
-  const label = busy === "thinking" ? "Thinking…" : busy === "speaking" ? "Speaking…"
-    : listening ? "Listening · tap to stop" : "Tap to talk";
+// The status line says only what the microphone is really doing: "Listening" appears once capture has started
+// (the browser's onstart, or the stream granted for Sarvam), never just because the button was tapped.
+let micBusy = "", capturing = false, micProblem = "", micErrorText = "", micLater = 0;
+const MIC_TEXT = {
+  off: ["i-mic-off", "Microphone off", "Tap Start listening, or type below."],
+  starting: ["i-mic", "Starting microphone…", "If your browser asks, allow the microphone."],
+  listening: ["i-mic", "Listening", "Say a sale, a delivery or a question."],
+  counter: ["i-mic", "Listening for sales", "Each sale waits for you to confirm it."],
+  paused: ["i-mic", "Paused while Picoq speaks", "Listening comes back when it finishes."],
+  blocked: ["i-alert", "Microphone blocked", "Tap the lock by the web address, set Microphone to Allow, then tap Try again."],
+  offline: ["i-alert", "Offline: voice needs internet", "You can still type. Sales wait on this phone and sync later."],
+  error: ["i-alert", "Microphone not available", "Check no other app is using it, then tap Try again."],
+  unsupported: ["i-alert", "Voice doesn’t work in this browser", "Use Chrome, or type below."],
+};
+function micMode() {
+  if (micProblem) return micProblem;
+  if (!listening && !counterRec) return "off";
+  if (speaking) return "paused";
+  if (!capturing) return "starting";
+  return listening ? "listening" : "counter";
+}
+function setMicState(busy = "") { micBusy = busy; renderMic(); }
+function renderMic() {
+  clearTimeout(micLater);
+  const mode = micMode();
+  const [icon, label, detail] = MIC_TEXT[mode];
+  $("voice-status").dataset.mic = mode;
+  $("vs-icon").setAttribute("href", "#" + icon);
+  $("vs-label").textContent = label;
+  $("vs-detail").textContent = mode === "error" && micErrorText ? micErrorText
+    : mode === "listening" && micBusy === "thinking" ? "Working out what you said…" : detail;
+  const on = listening || !!counterRec;
+  const action = ["blocked", "error"].includes(mode) ? "Try again" : on ? "Stop listening" : "Start listening";
   for (const b of [mic, $("dock-mic")]) {
     if (!b) continue;
-    b.classList.toggle("on", listening);
-    b.dataset.state = busy || (listening ? "listening" : "idle");
-    b.setAttribute("aria-pressed", listening);
+    b.classList.toggle("on", on && capturing);
+    b.dataset.state = micBusy || mode;
+    b.setAttribute("aria-pressed", String(on));
   }
-  $("micnote").textContent = phone.matches && label.startsWith("Listening") ? "Listening…" : label;   // room for the text box
-  const dn = $("dock-note"); if (dn) dn.textContent = label;
+  $("micnote").textContent = action;
+  const dn = $("dock-note"); if (dn) dn.textContent = on ? label : action;
+  $("dock")?.setAttribute("data-mic", mode);
 }
-function showMic(on) { setMicState(micBusy); }
-
+// after a pause Chrome ends and restarts recognition: hold the label for a moment so it doesn't flicker
+function renderMicSoon() { clearTimeout(micLater); micLater = setTimeout(renderMic, 900); }
+function micFail(kind, text = "") {
+  stopListening();
+  stopCounter();
+  micProblem = kind;
+  micErrorText = text;
+  renderMic();
+}
 function browserRec(mode) {
   const r = new Recognition();
   r.lang = BCP[listenLang];
@@ -569,15 +726,26 @@ function browserRec(mode) {
     }
     if (interim) live(interim);
   };
+  r.onstart = () => {
+    if (r !== rec && r !== counterRec) return;
+    capturing = true;
+    renderMic();
+  };
   r.onerror = (ev) => {
     if (ev.error === "aborted" || ev.error === "no-speech") return;
-    if (["not-allowed", "service-not-allowed"].includes(ev.error)) { toast("Allow microphone access in your browser, then tap the mic again."); stopListening(); stopCounter(); }
-    else if (ev.error === "network") toast("Voice needs an internet connection: Chrome sends speech to Google to turn it into text.");
-    else if (ev.error === "language-not-supported") toast("This browser can’t listen in that language. Use Chrome.");
+    if (["not-allowed", "service-not-allowed"].includes(ev.error)) micFail("blocked");
+    else if (ev.error === "network") micFail(navigator.onLine ? "error" : "offline", "Voice needs internet: Chrome sends speech to Google to turn it into text.");
+    else if (ev.error === "audio-capture") micFail("error", "No microphone found. Check it’s connected and not used by another app.");
+    else if (ev.error === "language-not-supported") micFail("error", "This browser can’t listen in that language. Use Chrome.");
   };
   r.onend = () => {   // Chrome stops after a silence: keep going while the mic is on
+    if (r !== rec && r !== counterRec) return;
+    capturing = false;
     const keep = (r === rec && listening) || (r === counterRec && $("counter").checked);
-    if (keep && !speaking) { try { r.start(); } catch (e) { /* already starting */ } }
+    if (keep && !speaking) {
+      renderMicSoon();
+      try { r.start(); } catch (e) { /* already starting */ }
+    } else renderMic();
   };
   r.start();
   return r;
@@ -631,26 +799,34 @@ async function sarvamListen() {
 async function startListening() {
   if (listening) return;
   if (counterRec) stopCounter();
+  micProblem = "";
+  micErrorText = "";
+  if (!navigator.onLine) { micProblem = "offline"; return renderMic(); }
   const useSarvam = keys.sarvam && window.MediaRecorder && navigator.mediaDevices?.getUserMedia;
-  if (!useSarvam && !Recognition) return toast("This browser doesn’t support voice input. Try Chrome or type your entry.");
+  if (!useSarvam && !Recognition) { micProblem = "unsupported"; return renderMic(); }
   listening = true;
-  showMic(true);
+  capturing = false;
+  renderMic();
   window.speechSynthesis?.cancel();
   try {
-    if (useSarvam) await sarvamListen();
-    else rec = browserRec("talk");
-  } catch {
-    toast("Microphone unavailable. Check browser permissions or type your entry.");
-    stopListening();
+    if (useSarvam) {
+      await sarvamListen();
+      if (!listening) { media?.stop(); media = null; return; }   // stopped while the browser was asking
+      capturing = true;
+      renderMic();
+    } else rec = browserRec("talk");
+  } catch (e) {
+    micFail(["NotAllowedError", "SecurityError"].includes(e?.name) ? "blocked" : "error");
   }
 }
 
 function stopListening() {
   listening = false;
-  showMic(false);
+  if (!counterRec) capturing = false;
   live("");
   if (rec) { const r = rec; rec = null; try { r.stop(); } catch {} }
   if (media) { media.stop(); media = null; }
+  renderMic();
 }
 
 // pause the mic while Picoq speaks, then pick up again
@@ -664,11 +840,20 @@ function speakingNow(on) {
   }
 }
 
-mic.addEventListener("click", () => (listening ? stopListening() : startListening()));
+mic.addEventListener("click", () => (listening || counterRec ? (stopListening(), stopCounter()) : startListening()));
+
+// if the microphone permission is taken away while listening, stop and say so
+navigator.permissions?.query({ name: "microphone" }).then((p) => {
+  if (p.state === "denied") { micProblem = "blocked"; renderMic(); }
+  p.onchange = () => {
+    if (p.state === "denied") micFail("blocked");
+    else if (micProblem === "blocked") { micProblem = ""; renderMic(); }
+  };
+}).catch(() => { /* this browser can't report it: errors from the mic say it instead */ });
 
 // on a phone the hero scrolls away once results appear: a mic docked at the bottom stays in reach
 const dock = $("dock");
-$("dock-mic").addEventListener("click", () => (listening ? stopListening() : startListening()));
+$("dock-mic").addEventListener("click", () => mic.click());
 $("dock-type").addEventListener("click", () => { $("composer").scrollIntoView({ behavior: "smooth", block: "start" }); $("text").focus({ preventScroll: true }); });
 if ("IntersectionObserver" in window) {
   new IntersectionObserver(([e]) => { dock.hidden = e.isIntersecting; }, { rootMargin: "-60px 0px 0px 0px" })
@@ -679,14 +864,19 @@ function stopCounter() {
   $("counter").checked = false;
   $("countertag").textContent = "";
   if (counterRec) { const r = counterRec; counterRec = null; try { r.stop(); } catch {} }
+  if (!listening) capturing = false;
+  renderMic();
 }
 
 $("counter").addEventListener("change", (e) => {
   if (!e.target.checked) return stopCounter();
   if (!Recognition) { stopCounter(); return toast("Counter listening needs Chrome."); }
   stopListening();
+  micProblem = "";
+  if (!navigator.onLine) { stopCounter(); micProblem = "offline"; return renderMic(); }
   try {
     counterRec = browserRec("counter");
+    renderMic();
     $("countertag").textContent = "Listening for sales. Review each one before saving.";
   } catch {
     stopCounter();
@@ -771,42 +961,6 @@ document.addEventListener("keydown", (e) => {
     $("close-workspace").click();
   }
 });
-$("record-sale")?.addEventListener("click", () => requestAnimationFrame(() => $("text").focus({ preventScroll: true })));
-
-// Tilt the decorative shop scene on devices with a hover-capable pointer.
-const scene = $("shop-scene");
-if (scene) {
-  const hero = scene.closest(".hero");
-  const motion = window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-  let frame = 0;
-  let pointerX;
-  let pointerY;
-
-  const resetScene = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    scene.style.removeProperty("--scene-x");
-    scene.style.removeProperty("--scene-y");
-  };
-  hero.addEventListener("pointermove", (event) => {
-    if (!motion.matches || event.pointerType === "touch") return;
-    pointerX = event.clientX;
-    pointerY = event.clientY;
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      const bounds = hero.getBoundingClientRect();
-      const x = (pointerX - bounds.left) / bounds.width - 0.5;
-      const y = 0.5 - (pointerY - bounds.top) / bounds.height;
-      scene.style.setProperty("--scene-x", `${(y * 12).toFixed(2)}deg`);
-      scene.style.setProperty("--scene-y", `${(x * 16).toFixed(2)}deg`);
-    });
-  }, { passive: true });
-  hero.addEventListener("pointerleave", resetScene);
-  hero.addEventListener("pointercancel", resetScene);
-  motion.addEventListener("change", resetScene);
-}
-
 // --- dashboard -------------------------------------------------------------------------------------------------------
 const shopDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
 const dayLabel = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short" });
@@ -869,6 +1023,15 @@ function renderActivity(entries) {
   }).join("") || '<li class="activity-empty">Your saved sales and stock entries will appear here.</li>';
 }
 
+function renderStock(low = [], updated = null) {
+  const at = updated ? new Date(updated) : null;
+  $("stock-updated").textContent = !at ? "No stock entries yet"
+    : `Inventory updated ${shopDay.format(at) === shopDay.format(new Date()) ? `today ${salesTime.format(at)}` : salesDate.format(at)}`;
+  $("low-stock").innerHTML = low.map((p) => `<li><strong>${esc(p.name)}</strong><span>${number.format(p.stock)} left</span>
+    <small class="${p.days_left <= 3 ? "is-urgent" : ""}">${p.days_left == null ? "" : `about ${number.format(Math.max(0, Math.round(p.days_left)))} ${Math.round(p.days_left) === 1 ? "day" : "days"}`}</small></li>`).join("")
+    || '<li class="panel-placeholder">Nothing running low.</li>';
+}
+
 let dashboardRequest = 0;
 let dashboardLoaded = false;
 async function refreshDashboard() {
@@ -884,6 +1047,7 @@ async function refreshDashboard() {
     renderTrend("profit", today.profit, previous.profit, rs, hasSales);
     renderChart(data.days);
     renderActivity(data.recent);
+    renderStock(data.low_stock, data.stock_updated);
     dashboardLoaded = true;
     setConnection("Online", true);
   } catch {
@@ -895,19 +1059,58 @@ async function refreshDashboard() {
       }
       $("chart").querySelector(".panel-placeholder").textContent = "Sales trend unavailable.";
       $("activity").querySelector(".panel-placeholder").textContent = "Shop activity unavailable.";
+      $("low-stock").innerHTML = '<li class="panel-placeholder">Stock unavailable. It will load when Picoq is reachable.</li>';
+      $("stock-updated").textContent = "Couldn’t check stock";
     }
   }
 }
 
 $("dashboard-date").textContent = shopDate.format(new Date());
-window.addEventListener("online", () => { refreshDashboard(); flush(); });
-window.addEventListener("offline", () => { dashboardRequest += 1; setConnection("Offline", false); });
+window.addEventListener("online", () => {
+  refreshDashboard(); flush(); loadShop();
+  if (micProblem === "offline") { micProblem = ""; renderMic(); }
+});
+window.addEventListener("offline", () => {
+  dashboardRequest += 1; setConnection("Offline", false);
+  if (listening || counterRec) micFail("offline"); else { micProblem = "offline"; renderMic(); }
+});
+if (!navigator.onLine) micProblem = "offline";
+renderMic();
+renderNeeds();
 refreshDashboard();
+
+// Shop open / closed: kept by Picoq's server for this shop. Customers don't see it yet, and the page says so.
+const shopButton = $("shop-open");
+function renderShop(open) {
+  shopButton.setAttribute("aria-pressed", String(open));
+  shopButton.dataset.open = String(open);
+  $("shop-open-label").textContent = open ? "Shop open" : "Shop closed";
+}
+async function loadShop() {
+  try {
+    const s = await api("/api/shop");
+    renderShop(s.open);
+    if (s.name) $("shop-name").textContent = s.name;
+  } catch { /* keeps the last state shown */ }
+}
+shopButton.addEventListener("click", async () => {
+  const next = shopButton.dataset.open !== "true";
+  shopButton.disabled = true;
+  try {
+    renderShop((await api("/api/shop", { open: next })).open);
+    toast(next ? "Marked open" : "Marked closed");
+  } catch {
+    toast("Couldn’t change it. Check your connection and try again.");
+  } finally { shopButton.disabled = false; }
+});
+renderShop(true);
+loadShop();
 
 (async () => {
   try {
     const s = await api("/api/status");
     keys = s.keys;
+    if (!Recognition && !(keys.sarvam && window.MediaRecorder)) { micProblem = "unsupported"; renderMic(); }
     $("keys").textContent = `Speech: ${keys.sarvam ? "Sarvam AI" : Recognition ? "browser" : "unsupported in this browser"} · Bill photos: ${keys.anthropic ? "enabled" : "key not set"}`;
   } catch (e) { $("keys").textContent = "Server not reachable."; }
   flush();
