@@ -510,3 +510,56 @@ class BillAtTheCounter(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test"}), mock.patch.object(keys, "understand", side_effect=meaning):
             self.ask("blorp flim", "en", before="2 Maggi, ₹30. Confirm?")
         self.assertEqual(seen["before"], "2 Maggi, ₹30. Confirm?")
+
+
+class AgentsSeeTheShop(unittest.TestCase):
+    """picoq.shop/store, /store.json, /llms.txt and /mcp: live prices, availability and open/closed; never cost."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.c = TestClient(app)
+
+    def test_store_json_is_live_and_has_no_cost(self):
+        self.c.post("/api/shop", json={"open": False})
+        data = self.c.get("/store.json?item=maggi").json()
+        self.assertFalse(data["open_now"])
+        self.assertEqual(data["products"][0]["product"], "Maggi 70g")
+        self.assertIn(data["products"][0]["availability"], {"in_stock", "few_left", "out_of_stock"})
+        for word in ("cost", "profit", "margin", '"stock":'):
+            self.assertNotIn(word, json.dumps(data))
+        self.c.post("/api/shop", json={"open": True})
+        self.assertTrue(self.c.get("/store.json").json()["open_now"])
+
+    def test_a_sale_changes_what_agents_see(self):
+        line = self.c.post("/api/understand", json={"text": "1 Fortune Sunflower Oil", "lang": "en"}).json()["lines"][0]
+        stock = next(p["stock"] for p in self.c.get("/api/products").json()["products"] if p["id"] == line["product_id"])
+        self.c.post("/api/save", json={"kind": "sale", "lines": [{"product_id": line["product_id"], "qty": stock, "unit_price": line["unit_price"]}]})
+        oil = self.c.get(f"/store.json?item={line['name'].split()[0]}").json()["products"]
+        self.assertEqual(next(p for p in oil if p["product"] == line["name"])["availability"], "out_of_stock")
+
+    def test_page_carries_schema_org_offers(self):
+        page = self.c.get("/store").text
+        ld = json.loads(page.split('<script type="application/ld+json">')[1].split("</script>")[0])
+        self.assertEqual(ld["@type"], "GroceryStore")
+        offer = ld["hasOfferCatalog"]["itemListElement"][0]
+        self.assertEqual(offer["priceCurrency"], "INR")
+        self.assertTrue(offer["availability"].startswith("https://schema.org/"))
+        self.assertIn('rel="canonical" href="https://picoq.shop/store"', page)
+        self.assertNotIn("cost", page.lower())
+
+    def test_llms_txt_sitemap_and_robots(self):
+        self.assertIn("https://picoq.shop/mcp", self.c.get("/llms.txt").text)
+        self.assertIn("<loc>https://picoq.shop/store</loc>", self.c.get("/sitemap.xml").text)
+        self.assertIn("Disallow: /api/", self.c.get("/robots.txt").text)
+
+    def test_owner_product_list_has_no_cost(self):
+        self.assertTrue(all("cost" not in p for p in self.c.get("/api/products").json()["products"]))
+
+    def test_connector_reports_open_and_availability(self):
+        r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "shop_products", "arguments": {"item": "colgate"}}}).json()["result"]
+        out = r["structuredContent"]
+        self.assertIn("open_now", out)
+        self.assertIn("availability", out["products"][0])
+        self.assertEqual(out["page"], "https://picoq.shop/store")

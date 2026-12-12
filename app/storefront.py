@@ -1,0 +1,157 @@
+"""The shop as AI agents and AI search see it: a live catalogue (prices, what's in stock, open or closed) built from the
+same records the owner keeps by voice. Served at /store (a page with schema.org data that AI search can read), /store.json,
+/llms.txt and /sitemap.xml. picoq.shop forwards these paths here, so the page lives at picoq.shop/store without a link
+from the home page.
+
+Only what a customer at the counter could see is shared: selling price, in stock / only a few left / out of stock,
+open or closed, deals. Never cost, margin, profit, exact stock counts or customers.
+"""
+import html
+import json
+import os
+
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+
+from . import db, insights, nearby
+
+router = APIRouter()
+FEW = 10           # at or below this many, the catalogue says "only a few left"
+LIVE = {"Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*"}
+
+
+def public_url() -> str:
+    return os.environ.get("PICOQ_PUBLIC_URL", "https://picoq.shop").rstrip("/")
+
+
+def availability(stock: float) -> str:
+    return "out_of_stock" if stock <= 0 else "few_left" if stock <= FEW else "in_stock"
+
+
+def shop_open(con) -> tuple[bool, str | None]:
+    row = con.execute("SELECT value, at FROM settings WHERE key='open'").fetchone()
+    return (row is None or row["value"] == "1"), (row["at"] if row else None)
+
+
+def catalogue(item: str = "") -> dict:
+    name, _t, lat, lng = nearby.own_shop()
+    asked = [w for w in item.casefold().split() if w not in {"price", "of", "the", "a", "an"}]
+    with db.connect() as con:
+        is_open, open_at = shop_open(con)
+        names: dict[int, set[str]] = {}
+        for pid, alias in db.aliases(con):
+            names.setdefault(pid, set()).add(alias)
+        products = []
+        for p in db.products(con):
+            text = " ".join([p["name"], p["category"], *names.get(p["id"], ())]).casefold()
+            if all(w in text for w in asked):
+                products.append({"product": p["name"], "category": p["category"], "price_rupees": p["price"],
+                                 "availability": availability(p["stock"]), "in_stock": p["stock"] > 0})
+        updated = con.execute("SELECT MAX(at) FROM entries WHERE undone=0").fetchone()[0]
+        deals = [{"deal": d["title"], "price_rupees": d["price"], "published": d["created_at"][:16]} for d in insights.deals(con)]
+    return {"shop": name, "place": "Gowribidanur, Karnataka, India", "lat": lat, "lng": lng,
+            "map": f"https://maps.google.com/?q={lat:.6f},{lng:.6f}", "open_now": is_open, "open_changed_at": open_at,
+            "stock_updated_at": updated, "page": f"{public_url()}/store", "products": products, "deals": deals,
+            "note": "Live from the shop's own records, updated as the owner records sales and deliveries by voice."}
+
+
+def _json_ld(c: dict) -> dict:
+    schema = {"in_stock": "InStock", "few_left": "LimitedAvailability", "out_of_stock": "OutOfStock"}
+    return {
+        "@context": "https://schema.org", "@type": "GroceryStore", "name": c["shop"], "url": c["page"],
+        "address": {"@type": "PostalAddress", "addressLocality": "Gowribidanur", "addressRegion": "Karnataka", "addressCountry": "IN"},
+        "geo": {"@type": "GeoCoordinates", "latitude": c["lat"], "longitude": c["lng"]}, "hasMap": c["map"],
+        "currenciesAccepted": "INR", "paymentAccepted": "Cash, UPI",
+        "additionalProperty": [{"@type": "PropertyValue", "name": "openNow", "value": c["open_now"]},
+                               {"@type": "PropertyValue", "name": "stockUpdatedAt", "value": c["stock_updated_at"] or ""}],
+        "hasOfferCatalog": {"@type": "OfferCatalog", "name": f"{c['shop']} products", "itemListElement": [
+            {"@type": "Offer", "priceCurrency": "INR", "price": p["price_rupees"],
+             "availability": f"https://schema.org/{schema[p['availability']]}",
+             "itemOffered": {"@type": "Product", "name": p["product"], "category": p["category"]}} for p in c["products"]]},
+    }
+
+
+def _when(iso: str | None) -> str:
+    if not iso:
+        return "not yet"
+    from datetime import datetime
+    t = datetime.fromisoformat(iso)
+    return t.strftime("%-d %b, %-I:%M %p IST").replace("AM", "am").replace("PM", "pm")
+
+
+LABEL = {"in_stock": "In stock", "few_left": "Only a few left", "out_of_stock": "Out of stock"}
+
+
+@router.get("/store")
+def store_page():
+    c = catalogue()
+    e = html.escape
+    rows = "".join(f"<tr><td>{e(p['product'])}</td><td>{e(p['category'])}</td><td class=n>₹{p['price_rupees']:g}</td>"
+                   f"<td class='{p['availability']}'>{LABEL[p['availability']]}</td></tr>" for p in c["products"])
+    deals = "".join(f"<li>{e(d['deal'])}: ₹{d['price_rupees']:g}</li>" for d in c["deals"]) or "<li>No deals right now.</li>"
+    ld = json.dumps(_json_ld(c), ensure_ascii=False).replace("</", "<\\/")
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(c['shop'])}, Gowribidanur: live prices and stock</title>
+<meta name="description" content="What {e(c['shop'])} in Gowribidanur sells today: prices in rupees, what is in stock, and whether the shop is open. Updated live.">
+<link rel="canonical" href="{e(c['page'])}">
+<link rel="alternate" type="application/json" href="{public_url()}/store.json">
+<script type="application/ld+json">{ld}</script>
+<style>
+:root{{color-scheme:light dark;--bg:#fff;--ink:#141a33;--muted:#5a6078;--line:#e2e4ee;--ok:#2f7d4f;--few:#9a6200;--out:#b3261e}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#111;--ink:#eee;--muted:#aaa;--line:#333;--ok:#6fcf97;--few:#f2c14e;--out:#ff8a80}}}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}}main{{max-width:760px;margin:auto;padding:16px}}
+h1{{margin:.2em 0;font-size:26px}}p{{color:var(--muted);margin:.3em 0}}table{{width:100%;border-collapse:collapse;margin-top:12px}}
+td,th{{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}}.n{{text-align:right}}
+td:last-child{{white-space:nowrap}}.in_stock{{color:var(--ok)}}.few_left{{color:var(--few)}}.out_of_stock{{color:var(--out)}}.status{{font-weight:700}}
+</style></head><body><main>
+<h1>{e(c['shop'])}</h1>
+<p>{e(c['place'])} · <a href="{e(c['map'])}">Map</a></p>
+<p class="status">{"Open now" if c['open_now'] else "Closed now"}</p>
+<p>Stock last updated {e(_when(c['stock_updated_at']))}. Live from the shop's own records.</p>
+<h2>Deals</h2><ul>{deals}</ul>
+<h2>Products</h2>
+<table><thead><tr><th>Product</th><th>Type</th><th class=n>Price</th><th>Stock</th></tr></thead><tbody>{rows}</tbody></table>
+<p>For AI assistants: <a href="{public_url()}/store.json">store.json</a> · MCP connector at {public_url()}/mcp · <a href="{public_url()}/llms.txt">llms.txt</a></p>
+</main></body></html>"""
+    return HTMLResponse(page, headers=LIVE)
+
+
+@router.get("/store.json")
+def store_json(item: str = ""):
+    return JSONResponse(catalogue(item[:60]), headers=LIVE)
+
+
+@router.get("/llms.txt")
+def llms_txt():
+    name = nearby.own_shop()[0]
+    base = public_url()
+    return PlainTextResponse(f"""# {name}, Gowribidanur
+
+> A kirana (grocery) shop in Gowribidanur, Karnataka, India. Its prices, what is in stock and whether it is open are
+> published live from the shop's own records, which the owner keeps by voice with Picoq.
+
+## Live data
+- [Shop page]({base}/store): products, prices in rupees, in stock / only a few left / out of stock, open or closed, deals
+- [Catalogue as JSON]({base}/store.json): the same data; add ?item=maggi to filter
+- MCP connector (streamable HTTP, read-only, no key): {base}/mcp. Tools: shop_products, shop_deals, find_shops_near
+
+## Notes
+- Prices are selling prices in Indian rupees. Payment: cash or UPI.
+- Stock is shown as availability, not exact counts.
+""", headers=LIVE)
+
+
+@router.get("/sitemap.xml")
+def sitemap():
+    base = public_url()
+    xml = (f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+           f"<url><loc>{base}/</loc></url><url><loc>{base}/store</loc><changefreq>hourly</changefreq></url></urlset>")
+    return Response(xml, media_type="application/xml", headers=LIVE)
+
+
+@router.get("/robots.txt")
+def robots():
+    """On the app's own address: the shop's public pages may be read; the owner's screens and API may not."""
+    return PlainTextResponse(f"User-agent: *\nAllow: /store\nAllow: /llms.txt\nDisallow: /api/\nDisallow: /\n\n"
+                             f"Sitemap: {public_url()}/sitemap.xml\n")

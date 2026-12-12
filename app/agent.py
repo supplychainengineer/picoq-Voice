@@ -9,13 +9,14 @@ import json
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import db, insights, nearby, parse
+from . import nearby, parse, storefront
 
 router = APIRouter()
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = ("Picoq: shops in Gowribidanur (Gauribidanur), Karnataka, India. Use find_shops_near for 'shops near me' "
                 "or a kind of shop (milk, petrol, vegetables, fruits, flowers, bakery, grocery); shop_products for what "
-                f"{nearby.own_shop()[0]} sells, its prices and whether it's in stock; shop_deals for its current deals. "
+                f"{nearby.own_shop()[0]} sells, its prices, whether it's in stock and whether the shop is open now; shop_deals for "
+                "its current deals. Stock is live from the shop's own records. "
                 "Distances are straight-line. Give the map link with each shop.")
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 TOOLS = [
@@ -29,7 +30,8 @@ TOOLS = [
          "limit": {"type": "integer", "minimum": 1, "maximum": 30, "default": 5}}},
      "annotations": READ_ONLY},
     {"name": "shop_products", "title": "This shop's prices and stock",
-     "description": f"What {nearby.own_shop()[0]} (Gowribidanur) sells: selling price in rupees and whether it's in stock. "
+     "description": f"What {nearby.own_shop()[0]} (Gowribidanur) sells, live: selling price in rupees, availability "
+                    "(in_stock, few_left, out_of_stock) and whether the shop is open now. "
                     "Optionally only products matching 'item' (e.g. 'shampoo', 'Colgate').",
      "inputSchema": {"type": "object", "properties": {"item": {"type": "string"}}},
      "annotations": READ_ONLY},
@@ -67,28 +69,13 @@ def find_shops_near(near: str = "", type: str = "", limit: int = 5) -> dict:
 
 
 def shop_products(item: str = "") -> dict:
-    name, _t, lat, lng = nearby.own_shop()
-    with db.connect() as con:
-        products = db.products(con)
-        names: dict[int, set[str]] = {}
-        for pid, alias in db.aliases(con):
-            names.setdefault(pid, set()).add(alias)
-    asked = [w for w in parse._norm(item).split() if w not in {"price", "of", "the", "a", "an"}]
-    rows = []
-    for p in products:
-        text = " ".join([p["name"], p["category"], *names.get(p["id"], ())]).casefold()
-        if all(w in text for w in asked):
-            rows.append({"product": p["name"], "category": p["category"], "price_rupees": p["price"],
-                         "in_stock": p["stock"] > 0})
-    return {"shop": name, "map": f"https://maps.google.com/?q={lat:.6f},{lng:.6f}", "products": rows[:40],
-            "matched": len(rows)}
+    c = storefront.catalogue(item)
+    return {k: c[k] for k in ("shop", "map", "open_now", "stock_updated_at", "page")} | {"products": c["products"][:40], "matched": len(c["products"])}
 
 
 def shop_deals() -> dict:
-    name, _t, lat, lng = nearby.own_shop()
-    with db.connect() as con:
-        deals = [{"deal": d["title"], "price_rupees": d["price"], "published": d["created_at"][:16]} for d in insights.deals(con)]
-    return {"shop": name, "map": f"https://maps.google.com/?q={lat:.6f},{lng:.6f}", "deals": deals}
+    c = storefront.catalogue()
+    return {k: c[k] for k in ("shop", "map", "open_now", "deals")}
 
 
 CALLS = {"find_shops_near": find_shops_near, "shop_products": shop_products, "shop_deals": shop_deals}

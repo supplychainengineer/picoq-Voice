@@ -120,3 +120,17 @@ new product, shops nearby, yes, no, undo or chat. The app turns that into a line
 - if Claude is slow, unreachable or unsure, the rules' own answer stands.
 
 Claude runs at low effort to answer quickly, and with refusal fallback turned on (another model answers if one declines).
+
+## The shop as AI agents see it (agentic commerce)
+The same records the owner keeps by voice are published, live, for AI assistants and AI search:
+
+| Path | What |
+|------|------|
+| `/store` | A plain page with schema.org `GroceryStore` + `Offer` data: price, in stock / only a few left / out of stock, open now |
+| `/store.json` | The same as JSON (`?item=maggi` filters) |
+| `/mcp` | MCP connector (read-only, no key): `shop_products`, `shop_deals`, `find_shops_near` |
+| `/llms.txt`, `/sitemap.xml` | Pointers for AI crawlers |
+
+picoq.shop forwards these paths here (Netlify `_redirects` in the picoq.shop repo), so they live at `picoq.shop/store`
+without a link from its home page. Never shared: cost, margin, profit, exact stock counts, customers.
+Set `PICOQ_PUBLIC_URL` if the public address isn't `https://picoq.shop`.
