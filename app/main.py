@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, insights, keys, lang, parse
+from . import agent, db, insights, keys, lang, nearby, parse
 
 
 def _load_env_file(path: Path) -> None:
@@ -31,6 +31,7 @@ _load_env_file(Path(__file__).resolve().parent.parent / ".env")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Picoq voice")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.include_router(agent.router)   # /mcp: the connector for AI assistants
 
 
 @app.on_event("startup")
@@ -68,6 +69,8 @@ class Heard(BaseModel):
     text: str = Field(max_length=1000)
     lang: str = ""
     mode: str = "talk"          # talk | counter (counter listening keeps sales only)
+    lat: float | None = Field(default=None, ge=-90, le=90)      # the phone's location, for "shops near me" (optional)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
 
 def _understand(con, text: str, code: str) -> dict:
@@ -81,6 +84,7 @@ def understand(h: Heard):
         return {"intent": "unclear", "lang": code, "reply": lang.say("again", code), "reply_en": lang.say("again", "en"), "heard": h.text}
     with db.connect() as con:
         out = _understand(con, h.text, h.lang)
+        out.update(lat=h.lat, lng=h.lng)
         code = out["lang"]
         if h.mode == "counter" and out["intent"] != "sale":
             return {"intent": "ignored", "lang": code, "heard": h.text}   # counter talk that isn't a sale is dropped
@@ -104,6 +108,8 @@ def _answer(con, text: str, out: dict, code: str) -> dict:
         return insights.stock_of(con, code, out["product_id"])
     if kind == "ask_period":
         return insights.period(con, code, out["period"])
+    if kind == "ask_near":
+        return nearby.answer(code, out.get("near_kind"), out.get("lat"), out.get("lng"))
     if kind.startswith("ask_"):
         return getattr(insights, kind[4:])(con, code)
     if kind == "clear":
@@ -119,6 +125,7 @@ def _english(con, text: str, out: dict) -> str:
     if kind == "undo":
         return lang.say("undone" if out.get("undone") else "nothing_to_undo", "en")
     en = _understand(con, text, "en")
+    en.update(lat=out.get("lat"), lng=out.get("lng"))
     en.update(_answer(con, text, en, "en"))
     return en.get("reply", "")
 

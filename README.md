@@ -37,6 +37,8 @@ Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by d
 | `Add a new product Hide and Seek price 30` | A new product card; if it's already on the list (*Good Day biscuit*), Picoq says so instead. |
 | `Who owes me money?` / `Ramesh 200 udri` | Says plainly that udhaar (credit) isn't kept yet, rather than guessing. |
 
+| `Shops near me` / `Where can I get milk near me?` / `ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಬಂಕ್ ಎಲ್ಲಿ` / `sabzi kahan milega` / `దగ్గరలో బేకరీ` | The nearest of Gowribidanur's 27 shops on Picoq (milk, petrol, vegetables, fruits, flowers, bakery, grocery), with distance and a map link, spoken in the language asked. Distances are from Gandhi Circle until **📍 Use my location** is tapped. |
+
 Numbers that can't be right are caught: `0 Colgate` is asked again, and selling more than is on the shelf
 (*1000000 Lux*) shows the card with *Only 125 in stock: check the number.*
 
@@ -46,6 +48,21 @@ Every reply is shown and **spoken** in the language used. Browsers usually have 
 else that is said is kept.
 
 **Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
+
+## Connector for AI assistants
+
+`/mcp` is an MCP server (streamable HTTP, read-only, no key), so Claude or any assistant can answer "shops near me in
+Gowribidanur" from the same data:
+
+| Tool | Answers |
+|---|---|
+| `find_shops_near` | Nearest shops, optionally one type, from a location (`lat,lng`) or a landmark (*KSRTC Bus Stand*, *Gandhi Circle*, *BH Road*) |
+| `shop_products` | This shop's products, prices and whether they're in stock (never costs or margins) |
+| `shop_deals` | Deals the owner published by voice, newest first |
+
+In Claude: **Settings → Connectors → Add custom connector** → `https://<your-host>/mcp`. Then ask *"Where's the nearest
+milk parlour to the KSRTC bus stand in Gowribidanur?"* or *"Any shampoo deals in Gowribidanur?"*. The shop's own name and
+map point can be set with `PICOQ_SHOP_NAME`, `PICOQ_SHOP_LAT` and `PICOQ_SHOP_LNG`.
 
 ## When things go wrong
 

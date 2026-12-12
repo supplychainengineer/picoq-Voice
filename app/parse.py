@@ -10,7 +10,7 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
-from . import lang
+from . import lang, nearby
 
 SURE, MAYBE = 0.80, 0.50
 
@@ -80,6 +80,8 @@ def intent(text: str) -> str:
         return "no"
     if _has(t, lang.UNDO) and len(toks) <= 5:
         return "undo"
+    if nearby.asks_near(text):        # "shops near me", "where can I get milk near me", "ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಎಲ್ಲಿ"
+        return "ask_near"
     if len(toks) <= 8:
         for kind, words in lang.CHAT.items():          # small talk, with no numbers outside the phrase itself
             said = [w for w in words if _has(t, {w})]
@@ -221,6 +223,8 @@ def understand(text: str, products: list[dict], aliases: list[tuple[int, str]], 
     by_id = {p["id"]: p for p in products}
     if kind == "ask_period":
         out["period"] = period_of(text)
+    if kind == "ask_near":
+        out["near_kind"] = nearby.kind_of(text)
     if kind == "price":
         return _price(out, text, by_id, aliases, code)
     if kind == "new_product":

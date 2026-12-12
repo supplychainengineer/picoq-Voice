@@ -139,7 +139,7 @@ async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
     }
   }
   let out;
-  try { out = await api("/api/understand", { text, lang: spokenLang, mode }); }
+  try { out = await api("/api/understand", { text, lang: spokenLang, mode, ...(here || {}) }); }
   catch (e) {
     me(text);
     const down = e instanceof TypeError;   // the browser couldn't connect at all: the server isn't running
@@ -343,14 +343,30 @@ function undoTimer(box, entryId, code) {
   });
 }
 
+// The phone's location, only once the person taps "Use my location" (for "shops near me"); kept for this visit only.
+let here = null;
+function useLocation(text, lang) {
+  if (!navigator.geolocation) return toast("This browser can’t share its location.");
+  toast("Finding your location…");
+  navigator.geolocation.getCurrentPosition(
+    (p) => { here = { lat: p.coords.latitude, lng: p.coords.longitude }; heard(text, 1, "talk", lang); },
+    () => toast("Location not shared. Distances stay from Gandhi Circle."),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
 function tableCard(out) {
   const cols = out.columns || Object.keys(out.table?.[0] || {});
   const money = new Set(["sales", "profit", "locked", "profit_30d", "price"]);
-  const label = { name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
+  const cell = (c, v) => c === "map" ? (/^https:\/\/maps\.google\.com\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="white-space:nowrap">📍 Map</a>` : "")
+    : money.has(c) ? rs(v) : esc(v);
+  const label = { kind: "Type", dist: "Away", map: "", name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
     days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price" };
-  const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}">${money.has(c) ? rs(r[c]) : esc(r[c])}</td>`).join("")}</tr>`).join("");
-  bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
-    ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}`);
+  if (out.intent === "ask_near") label.name = "Shop";
+  const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}"${c === "dist" ? ' style="white-space:nowrap"' : ""}>${cell(c, r[c])}</td>`).join("")}</tr>`).join("");
+  const el = bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
+    ${out.note ? `<span class="hint">${esc(out.note)}</span>` : ""}${out.total_locked ? `<div class="total"><span>Total stuck</span><span>${rs(out.total_locked)}</span></div>` : ""}
+    ${out.intent === "ask_near" && out.from_centre ? '<div class="acts"><button class="go" data-here>📍 Use my location</button></div>' : ""}`);
+  el.querySelector("[data-here]")?.addEventListener("click", (ev) => { ev.target.disabled = true; useLocation(out.heard, out.lang); });
   speak(out.reply, out.lang, out.reply_en);
 }
 

@@ -283,6 +283,14 @@ SAY = {
                    "te": " స్టాక్‌లో {stock} మాత్రమే ఉంది, సంఖ్య చూడండి.", "hi": " स्टॉक में सिर्फ़ {stock} हैं, गिनती देख लीजिए."},
     "warn_big": {"en": " That’s a lot: check the number.", "kn": " ತುಂಬಾ ಜಾಸ್ತಿ, ಸಂಖ್ಯೆ ನೋಡಿ.", "te": " చాలా ఎక్కువ, సంఖ్య చూడండి.",
                  "hi": " बहुत ज़्यादा है, गिनती देख लीजिए."},
+    "near": {"en": "Nearest {kind}: {name}, {dist} away.", "kn": "ಹತ್ತಿರದ {kind}: {name}, {dist} ದೂರ.",
+             "te": "దగ్గరి {kind}: {name}, {dist} దూరం.", "hi": "सबसे पास {kind}: {name}, {dist} दूर."},
+    "near_also": {"en": " Next: {name}, {dist}.", "kn": " ನಂತರ: {name}, {dist}.", "te": " తర్వాత: {name}, {dist}.",
+                  "hi": " उसके बाद: {name}, {dist}."},
+    "near_any": {"en": "Nearest shops: {list}.", "kn": "ಹತ್ತಿರದ ಅಂಗಡಿಗಳು: {list}.", "te": "దగ్గరి దుకాణాలు: {list}.",
+                 "hi": "सबसे पास की दुकानें: {list}."},
+    "near_centre": {"en": " Distances are from Gandhi Circle.", "kn": " ದೂರ ಗಾಂಧಿ ವೃತ್ತದಿಂದ.", "te": " దూరం గాంధీ సర్కిల్ నుండి.",
+                    "hi": " दूरी गांधी सर्किल से है."},
     "cancelled": {"en": "OK, not saved.", "kn": "ಸರಿ, ಸೇವ್ ಮಾಡಿಲ್ಲ.", "te": "సరే, సేవ్ చేయలేదు.", "hi": "ठीक है, सेव नहीं किया."},
 }
 

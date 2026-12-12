@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -228,3 +229,58 @@ class OffScript(unittest.TestCase):
         self.assertEqual(self.ask("delete the last sale")["intent"], "undo")
         self.assertEqual(self.ask("0 colgate")["intent"], "unclear")
         self.assertIn("check the number", self.ask("1000000 lux")["reply"])
+
+
+class NearMe(unittest.TestCase):
+    """'Shops near me' by voice, and the connector AI assistants use."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = TestClient(app)
+        cls.c.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.c.__exit__(None, None, None)
+
+    def ask(self, text, code="en", **where):
+        return self.c.post("/api/understand", json={"text": text, "lang": code, **where}).json()
+
+    def test_near_me_in_four_languages_by_type(self):
+        for text, code, kind in [("where can I get milk near me", "en", "milk parlour"), ("ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಬಂಕ್ ಎಲ್ಲಿ", "kn", "ಪೆಟ್ರೋಲ್ ಬಂಕ್"),
+                                 ("దగ్గరలో బేకరీ", "te", "బేకరీ"), ("sabzi kahan milega", "hi", "सब्ज़ी की दुकान")]:
+            out = self.ask(text, code)
+            self.assertEqual(out["intent"], "ask_near", text)
+            self.assertTrue(all(r["kind"] == kind for r in out["table"]), text)
+            self.assertTrue(out["table"][0]["map"].startswith("https://maps.google.com/?q="))
+        self.assertEqual(self.ask("2 colgate 1 lux")["intent"], "sale")          # sales are untouched
+
+    def test_nearest_from_the_phone_or_from_gandhi_circle(self):
+        at_bus_stand = self.ask("nearest petrol bunk", lat=13.6036, lng=77.5125)
+        self.assertEqual(at_bus_stand["table"][0]["name"], "Reliance Petrol Bunk")
+        self.assertFalse(at_bus_stand["from_centre"])
+        nowhere = self.ask("shops near me")
+        self.assertTrue(nowhere["from_centre"])
+        self.assertIn("Gandhi Circle", nowhere["reply"])
+        self.assertTrue(self.ask("shops near me", lat=12.97, lng=77.59)["from_centre"])   # Bengaluru: too far, town centre
+
+    def mcp(self, method, params=None, rid=1):
+        r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}})
+        self.assertEqual(r.status_code, 200)
+        return r.json()["result"]
+
+    def test_connector_for_ai_assistants(self):
+        self.assertEqual(self.mcp("initialize", {"protocolVersion": "2025-06-18"})["serverInfo"]["name"], "picoq-gowribidanur")
+        self.assertEqual(self.c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code, 202)
+        tools = {t["name"]: t for t in self.mcp("tools/list")["tools"]}
+        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "shop_deals"})
+        self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools.values()))
+        near = self.mcp("tools/call", {"name": "find_shops_near", "arguments": {"near": "KSRTC Bus Stand", "type": "milk", "limit": 2}})
+        self.assertEqual(near["structuredContent"]["shops"][0]["name"], "Nandini Parlour, KSRTC Bus Stand")
+        products = self.mcp("tools/call", {"name": "shop_products", "arguments": {"item": "colgate"}})["structuredContent"]
+        self.assertEqual(products["products"][0]["product"], "Colgate Charcoal 240g")
+        self.assertNotIn("cost", json.dumps(products))                       # what a customer sees, never margins
+        self.c.post("/api/deals", json={"title": "Head & Shoulders 340ml", "price": 429, "product_ids": [1]})
+        deals = self.mcp("tools/call", {"name": "shop_deals"})["structuredContent"]["deals"]
+        self.assertEqual((deals[0]["deal"], deals[0]["price_rupees"]), ("Head & Shoulders 340ml", 429))
+        self.assertEqual(self.c.get("/mcp").status_code, 405)
