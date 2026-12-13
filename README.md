@@ -1,11 +1,25 @@
-# Picoq: run a small shop by voice
+# Picoq Voice: the voice-first Shopify for Bharat's local shops
 
-India's small shop owners see what leaves the shelf, but not what it earned. Picoq lets the owner **speak** the shop's
-numbers in Kannada, Telugu or Hindi (mixed with English product names), and answers the questions that matter:
-**what made me the most money, what's stuck, and what should I reorder.**
+**The owner speaks. The shop sells to WhatsApp buyers today, and to AI agents tomorrow.**
 
-This repo is the hackathon prototype: a one-screen mobile web app with a sample kirana store and 60 days of
-made-up sales already loaded.
+India has 1.4 crore kiranas selling 91% of its groceries, and under 1% of them sell online. Even shops that bill on
+computers don't know what's stuck: a town supermarket we met has lakhs of rupees in dead stock. Recording sales isn't
+the gap. Knowing what's stuck, and selling it, is.
+
+Picoq lets a local shop owner **speak** the shop's numbers at a busy counter, in Kannada, Telugu, Hindi or English
+(mixed with English brand names: *"eradu Colgate, ondu Lux, 475 UPI"*), and turns them into a shop that runs itself:
+
+- **Sale by voice, hands-free.** One listening session takes the whole order; Picoq reads it back and saves on *"haudu"*. Stock and cost update.
+- **Answers, not records.** What made money, what's stuck, what to reorder, and a close-the-day briefing for perishables.
+- **Stock health.** Reorder points with safety stock, A/B/C items, stock-outs, dead stock and shrinkage, measured against quick-commerce dark-store benchmarks.
+- **GST, prepared.** Rates and HSN per item, GSTR-1 and GSTR-3B (or CMP-08) figures and due dates from the spoken sales, ready to file or hand to a CA.
+- **Brings customers.** *"Clear the shampoos"* builds a deal that keeps a margin; one *"yes"* publishes it live on the shop's public page and to AI assistants.
+- **Open to AI agents.** An MCP server at `/mcp` lets Claude, ChatGPT or any assistant find the shops' live prices, stock and deals (read-only: nothing an assistant asks can change the shop). Next: agents place pickup orders that the owner accepts by voice.
+- **Four kinds of shop.** Kirana, barber, bakery and vegetables run on the same app.
+
+It works with no AI key: spoken numbers, fuzzy product matching and the rules are built in, and Sarvam speech and Claude
+only help when they're set up. This repo is the hackathon prototype, starting in Gowribidanur (Karnataka), with four
+sample shops and 60 days of made-up sales already loaded.
 
 ## Run it
 
@@ -15,7 +29,7 @@ docker compose up
 
 Open **http://localhost:3000**. No keys and no `.env` file are needed.
 
-Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by default, తెలుగు, हिंदी, English), tap the green mic once and speak. It keeps listening, shows your words as you speak, and turns each sentence into a card when you pause. Tap again to stop. Chrome's speech recognition needs an internet connection. In any browser you can tap the example phrases or type what you'd say.
+Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by default, తెలుగు, हिंदी, English), tap the mic (*Hey, listen to me*) and say the whole order. Picoq stays quiet while you speak and lists the items under the mic; tap again to stop, and it reads the order back as one numbered list to correct and confirm. Chrome's speech recognition needs an internet connection. In any browser you can tap the example phrases or type what you'd say.
 
 ## What it does
 
@@ -52,13 +66,14 @@ else that is said is kept.
 ## Connector for AI assistants
 
 `/mcp` is an MCP server (streamable HTTP, read-only, no key), so Claude or any assistant can answer "shops near me in
-Gowribidanur" from the same data:
+Gowribidanur" and "where can I get tomatoes" from the same data, for every Picoq shop (kirana, barber, bakery, vegetables):
 
 | Tool | Answers |
 |---|---|
 | `find_shops_near` | Nearest shops, optionally one type, from a location (`lat,lng`) or a landmark (*KSRTC Bus Stand*, *Gandhi Circle*, *BH Road*) |
-| `shop_products` | This shop's products, prices and whether they're in stock (never costs or margins) |
-| `shop_deals` | Deals the owner published by voice, newest first |
+| `shop_products` | The shops' products, prices and whether they're in stock (never costs or margins); every shop unless `shop` names one |
+| `shop_deals` | Deals the owners published by voice, newest first |
+| `search`, `fetch` | Search every shop for a product, then its full live record |
 
 In Claude: **Settings → Connectors → Add custom connector** → `https://<your-host>/mcp`. Then ask *"Where's the nearest
 milk parlour to the KSRTC bus stand in Gowribidanur?"* or *"Any shampoo deals in Gowribidanur?"*. The shop's own name and
@@ -127,8 +142,8 @@ The same records the owner keeps by voice are published, live, for AI assistants
 | Path | What |
 |------|------|
 | `/store` | A plain page with schema.org `GroceryStore` + `Offer` data: price, in stock / only a few left / out of stock, open now |
-| `/store.json` | The same as JSON (`?item=maggi` filters) |
-| `/mcp` | MCP connector (read-only, no key): `shop_products`, `shop_deals`, `find_shops_near` |
+| `/store.json` | The same as JSON (`?item=maggi` filters, `?shop=fresh` picks the shop; `/store?shop=fresh` too) |
+| `/mcp` | MCP connector (read-only, no key): `shop_products`, `shop_deals`, `search`, `fetch`, `find_shops_near`, `barber_times`, `bakery_cakes` |
 | `/llms.txt`, `/sitemap.xml` | Pointers for AI crawlers |
 
 **Public address (e.g. `store.picoq.si`).** Point a subdomain at this app (Render → Custom Domains, a CNAME at the
