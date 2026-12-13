@@ -683,7 +683,7 @@ async function flush() {
 
 // --- listening -------------------------------------------------------------------------------------------------------
 // Tap the mic once: it keeps listening in the chosen language, shows the words as they come, and sends each sentence
-// when the speaker pauses. Tap again to stop. It pauses while Picoq is speaking, so it doesn't hear itself.
+// when the speaker pauses. A longer pause ends the turn. Tap again to finish early. It pauses while Picoq is speaking, so it doesn't hear itself.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $("mic");
 let listening = false, rec = null, counterRec = null, speaking = false, media = null;
@@ -720,7 +720,7 @@ let micBusy = "", capturing = false, micProblem = "", micErrorText = "", micLate
 const MIC_TEXT = {
   off: ["i-mic-off", "Microphone off", "Tap the yellow button and talk, or type below."],
   starting: ["i-mic", "Starting microphone…", "If your browser asks, allow the microphone."],
-  listening: ["i-mic", "Listening", "Say every item. Picoq stays quiet until you stop."],
+  listening: ["i-mic", "Listening", "Pause for two seconds for a reply, or tap to finish."],
   counter: ["i-mic", "Listening for sales", "Each sale waits for you to confirm it."],
   paused: ["i-mic", "Paused while Picoq speaks", "Listening comes back when it finishes."],
   blocked: ["i-alert", "Microphone blocked", "Tap the lock by the web address, set Microphone to Allow, then tap Try again."],
@@ -778,13 +778,27 @@ function micFail(kind, text = "") {
   micErrorText = text;
   renderMic();
 }
+// Only the main mic ends a turn on silence. Counter mode stays on.
+const TURN_PAUSE_MS = 2000;
+const PIECE_PAUSE_MS = 1200;
+function finishAfterPause(s, delay = TURN_PAUSE_MS) {
+  if (!s || s !== session || !listening || s.closing) return;
+  clearTimeout(s.pauseTimer);
+  s.pauseTimer = setTimeout(() => {
+    if (listening && session === s && !s.closing) stopListening();
+  }, delay);
+}
+
 function browserRec(mode) {
+  const turn = mode === "session" ? session : null;
   const r = new Recognition();
   r.lang = BCP[listenLang];
   r.interimResults = true;
   r.continuous = true;
   r.maxAlternatives = 1;
   r.onresult = (ev) => {
+    if (turn && turn !== session) return;
+    if (turn) finishAfterPause(turn);
     let interim = "";
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i];
@@ -820,6 +834,7 @@ function browserRec(mode) {
 
 // With SARVAM_API_KEY: record, cut at each pause (1.2 s of quiet after speech), and send each piece for text.
 async function sarvamListen() {
+  const turn = session;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const ctx = new AudioContext(), an = ctx.createAnalyser();
   ctx.createMediaStreamSource(stream).connect(an);
@@ -836,8 +851,8 @@ async function sarvamListen() {
   const sendPiece = async () => {
     const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
     const wasVoiced = voiced;
-    if (listening) startPiece();
-    if (!wasVoiced || blob.size < 2000) return;
+    if (listening && turn === session) startPiece();
+    if (turn !== session || !wasVoiced || blob.size < 2000) return;
     live("…");
     const form = new FormData(); form.append("audio", blob, "speech.webm"); form.append("lang_code", listenLang);
     const s = session;
@@ -845,6 +860,7 @@ async function sarvamListen() {
     try {
       const result = await api("/api/stt", null, form);
       live("");
+      if (turn !== session) return;
       if (result.text) heard(result.text, 0.9, s ? "session" : "talk", result.lang || listenLang);
     } catch {
       live("");
@@ -858,10 +874,13 @@ async function sarvamListen() {
     let sum = 0; for (const v of buf) sum += (v - 128) ** 2;
     const loud = Math.sqrt(sum / buf.length) > 6 && !speaking && !currentAudio;
     const now = performance.now();
-    if (loud) { voiced = true; quietSince = 0; live("Listening…"); }
+    if (loud) { clearTimeout(turn.pauseTimer); voiced = true; quietSince = 0; live("Listening…"); }
     else if (voiced) {
       quietSince = quietSince || now;
-      if (now - quietSince > 1200 && recorder.state === "recording") recorder.stop();
+      if (now - quietSince > PIECE_PAUSE_MS && recorder.state === "recording") {
+        recorder.stop();
+        finishAfterPause(turn, TURN_PAUSE_MS - PIECE_PAUSE_MS);
+      }
     }
     requestAnimationFrame(tick);
   };
@@ -895,6 +914,7 @@ async function startListening() {
 }
 
 function stopListening() {
+  clearTimeout(session?.pauseTimer);
   listening = false;
   if (!counterRec) capturing = false;
   live("");
@@ -1148,7 +1168,9 @@ function orderCard(lines, meta) {
   };
   render();
   setPending(confirmation);
-  speak(header(), meta.lang, header("en"));       // the session is over: now Picoq may speak
+  // Read the actual clarification, e.g. which item is missing from the catalogue.
+  const first = lines.find(isAsk);
+  speak(first?.question || header(), meta.lang, first?.question_en || header("en"));
 }
 
 // pause the mic while Picoq speaks, then pick up again
