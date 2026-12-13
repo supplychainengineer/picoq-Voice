@@ -1,14 +1,15 @@
 """Picoq voice: a shop's numbers by voice. FastAPI app serving the one-screen web app and its API."""
 import os
+from datetime import datetime
 from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, db, insights, keys, lang, localbiz, nearby, parse, storefront, stores
+from . import agent, db, gst, insights, keys, lang, localbiz, nearby, parse, stockhealth, storefront, stores
 
 
 def _load_env_file(path: Path) -> None:
@@ -234,7 +235,7 @@ def _needs_ai(out: dict) -> bool:
     return any(l["status"] != "matched" for l in out.get("lines") or [])
 
 
-SIMPLE = {"ask_close": "close the day", "ask_profit": "profit", "ask_stuck": "what is stuck", "ask_reorder": "what to reorder", "ask_today": "today",
+SIMPLE = {"ask_gst": "gst", "ask_close": "close the day", "ask_profit": "profit", "ask_stuck": "what is stuck", "ask_reorder": "what to reorder", "ask_today": "today",
           "ask_best": "best seller", "ask_bill": "how much to pay", "credit": "credit", "yes": "yes", "no": "no", "undo": "undo"}
 PERIOD_LINE = {"yesterday": "sales yesterday", "week": "sales this week", "month": "sales this month"}
 
@@ -420,6 +421,7 @@ def add_product(n: NewProduct):
                               (n.name.strip(), n.category, n.cost or round(n.price * 0.85, 2), n.price)).lastrowid
         except Exception:
             raise HTTPException(409, f"{n.name} already exists")
+        gst.fill_rates(con)          # the default GST rate for its name; the owner can change it
         for a in {n.name.casefold().strip(), parse._norm(n.heard)} - {""}:
             con.execute("INSERT OR IGNORE INTO aliases(product_id,alias,learnt) VALUES(?,?,1)", (pid, a))
         name, price = n.name.strip(), lang.rupees(n.price)
@@ -452,6 +454,83 @@ def list_products():
         return {"products": [{k: v for k, v in p.items() if k != "cost"} for p in db.products(con)]}
 
 
+# --- stock health and GST ------------------------------------------------------------------------------------------------
+
+@app.get("/api/stock/health")
+def stock_health():
+    with db.connect() as con:
+        return stockhealth.health(con)
+
+
+class Count(BaseModel):
+    product_id: int
+    counted: float = Field(ge=0, le=100000)
+
+
+@app.post("/api/stock/count")
+def stock_count(c: Count):
+    """A shelf count: stock is set to what was counted, and anything missing is kept as shrinkage."""
+    with db.connect() as con:
+        out = stockhealth.count(con, c.product_id, c.counted)
+        if not out:
+            raise HTTPException(404, f"No product {c.product_id}")
+        return out
+
+
+def _gst_date(period: str | None):
+    if not period:
+        return None
+    try:
+        return datetime.strptime(period + "-01", "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "period is YYYY-MM")
+
+
+@app.get("/api/gst")
+def gst_summary(period: str | None = None):
+    """This period's GST: what to file, what to pay and by when. Prepared from recorded sales; Picoq doesn't file."""
+    with db.connect() as con:
+        out = gst.summary(con, _gst_date(period))
+        out["products"] = [{"id": p["id"], "name": p["name"], "rate": p["gst_rate"], "hsn": p["hsn"]} for p in db.products(con)]
+        return out
+
+
+@app.get("/api/gst/sheet.csv")
+def gst_sheet(period: str | None = None):
+    with db.connect() as con:
+        body = gst.export_csv(con, _gst_date(period))
+    name = f"picoq-gst-{period or db.now().strftime('%Y-%m')}.csv"
+    return Response(body, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class GstSettings(BaseModel):
+    gst_scheme: str | None = Field(default=None, pattern="^(none|composition|regular)$")
+    gst_filing: str | None = Field(default=None, pattern="^(monthly|quarterly)$")
+    ca_fee: float | None = Field(default=None, ge=0, le=100000)
+
+
+@app.post("/api/gst/settings")
+def gst_settings(s: GstSettings):
+    with db.connect() as con:
+        gst.save_settings(con, **s.model_dump())
+        return gst.summary(con)
+
+
+class GstRate(BaseModel):
+    rate: float = Field(ge=0, le=40)
+    hsn: str = Field(default="", max_length=8, pattern=r"^\d*$")
+
+
+@app.post("/api/products/{pid}/gst")
+def product_gst(pid: int, r: GstRate):
+    if r.rate not in (0, 0.25, 3, 5, 18, 40):
+        raise HTTPException(400, "GST rate must be 0, 0.25, 3, 5, 18 or 40")
+    with db.connect() as con:
+        if not con.execute("UPDATE products SET gst_rate=?, hsn=? WHERE id=?", (r.rate, r.hsn, pid)).rowcount:
+            raise HTTPException(404, f"No product {pid}")
+        return {"id": pid, "rate": r.rate, "hsn": r.hsn}
+
+
 # --- deals -----------------------------------------------------------------------------------------------------------
 
 class Deal(BaseModel):
@@ -476,7 +555,7 @@ def deals():
 
 @app.get("/api/insights/{kind}")
 def insight(kind: str, lang_code: str = "en"):
-    if kind not in ("profit", "stuck", "reorder", "today", "close"):
+    if kind not in ("profit", "stuck", "reorder", "today", "close", "gst"):
         raise HTTPException(404, "Unknown question")
     with db.connect() as con:
         return getattr(insights, kind)(con, lang_code)

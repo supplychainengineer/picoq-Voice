@@ -119,6 +119,9 @@ ASK["close"] = _words("close the day|close day|closing|day summary|daily summary
                       "for tomorrow|naale|naalege|ನಾಳೆ|ನಾಳೆಗೆ|ಇವತ್ತಿನ ಲೆಕ್ಕ|ಲೆಕ್ಕ|ದಿನದ ಲೆಕ್ಕ|lekka|"
                       "repu|repatiki|రేపు|రేపటికి|ఈరోజు లెక్క|లెక్క|lekka chudu|"
                       "kal ke liye|कल के लिए|आज का हिसाब|हिसाब|hisaab|hisab|din ka hisaab")
+# GST: what to pay and when ("tax" alone is enough at a shop counter)
+ASK["gst"] = _words("gst|g s t|tax|taxes|gstr|ಜಿಎಸ್ಟಿ|ಜಿ ಎಸ್ ಟಿ|ತೆರಿಗೆ|ಟ್ಯಾಕ್ಸ್|జీఎస్టీ|పన్ను|టాక్స్|"
+                    "जीएसटी|टैक्स|कर कितना")
 # running low: answered with the reorder list
 ASK["reorder"] |= _words("low|running out|run out|finishing|khatam|खत्म|ख़त्म|mugiyutte|ಮುಗಿಯುತ್ತೆ|ಮುಗಿತಾ ಇದೆ|"
                          "aipotundi|అయిపోతుంది|అయిపోతున్నాయి|తక్కువగా ఉంది")
@@ -228,6 +231,14 @@ SAY = {
                "te": "{n} ఐటమ్స్, {total}. లిస్ట్ చూసి కన్ఫర్మ్ చేయండి.", "hi": "{n} आइटम, {total}. लिस्ट देखकर कन्फ़र्म कीजिए."},
     "s_check": {"en": "{n} items. {q} need an answer.", "kn": "{n} ಐಟಂ. {q} ಕ್ಕೆ ಉತ್ತರ ಬೇಕು.",
                 "te": "{n} ఐటమ్స్. {q} కి జవాబు కావాలి.", "hi": "{n} आइटम. {q} का जवाब चाहिए."},
+    "gst_due": {"en": "GST for {period}: ₹{amount} to pay. File {form} by {due}.",
+                "kn": "{period} ಜಿಎಸ್ಟಿ: ₹{amount} ಕಟ್ಟಬೇಕು. {due} ಒಳಗೆ {form} ಫೈಲ್ ಮಾಡಿ.",
+                "te": "{period} జీఎస్టీ: ₹{amount} కట్టాలి. {due} లోపు {form} ఫైల్ చేయండి.",
+                "hi": "{period} का जीएसटी: ₹{amount} भरना है. {due} तक {form} फ़ाइल कीजिए."},
+    "gst_none": {"en": "No GST to pay: sales this year are ₹{t}, under the ₹{limit} limit.",
+                 "kn": "ಜಿಎಸ್ಟಿ ಕಟ್ಟಬೇಕಿಲ್ಲ: ಈ ವರ್ಷದ ಮಾರಾಟ ₹{t}, ₹{limit} ಮಿತಿಗಿಂತ ಕಡಿಮೆ.",
+                 "te": "జీఎస్టీ కట్టక్కర్లేదు: ఈ ఏడాది అమ్మకాలు ₹{t}, ₹{limit} పరిమితి కంటే తక్కువ.",
+                 "hi": "जीएसटी नहीं भरना: इस साल की बिक्री ₹{t}, ₹{limit} की सीमा से कम."},
     "again": {"en": "Didn't catch that. Say it again?", "kn": "ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮತ್ತೆ ಹೇಳಿ?",
               "te": "సరిగ్గా వినబడలేదు. మళ్ళీ చెప్పండి?", "hi": "ठीक से सुनाई नहीं दिया. फिर से बोलिए?"},
     "which": {"en": "Which {heard}?", "kn": "ಯಾವ {heard}?", "te": "ఏ {heard}?", "hi": "कौन सा {heard}?"},
