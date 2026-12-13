@@ -91,7 +91,8 @@ Then ask: *"Using picoq, where is Diet Coke cheapest, and what deals are on?"*
 **Claude (claude.ai or Claude Desktop):** Settings → Connectors → *Add custom connector*, URL
 `https://<your-address>/mcp`. claude.ai connects from the internet, so it needs a public HTTPS address for the app
 (for a demo, a tunnel such as `cloudflared tunnel --url http://localhost:3000`). The server has no login of its own:
-anyone who can reach the address can use the 3 read-only tools, including this shop's profit answers.
+anyone who can reach the address can use the tools, including this shop's profit answers, and can send orders
+(within the limits above; the owner still has to say yes).
 
 **Test it with the MCP Inspector:**
 
