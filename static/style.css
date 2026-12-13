@@ -417,7 +417,7 @@ h1, h2, h3 { letter-spacing: 0; }
 .hero { border: 0; border-radius: 20px; background: var(--board); box-shadow: inset 0 0 0 6px var(--board-deep), inset 0 0 0 7px #ffffff1c; }
 .hero-content { padding: 30px 32px 26px; }
 .hero h2 { margin: 0; font-family: var(--display); font-weight: 800; letter-spacing: 0; }
-.hero h2 [lang="kn"] { display: block; color: var(--turmeric); font-size: clamp(30px, 3.4vw, 50px); line-height: 1.15; }
+.hero h2 .local { display: block; color: var(--turmeric); font-size: clamp(30px, 3.4vw, 50px); line-height: 1.15; }
 .hero h2 .en { display: block; margin-top: 2px; color: #fff; font-size: clamp(17px, 1.6vw, 22px); font-weight: 600; line-height: 1.3; }
 .hero-description { margin-top: 8px; color: #c9cfee; font-size: 13px; }
 .hero-visual::before, .scene-orbit, .scene-token, .scene-spark { display: none; }
@@ -504,7 +504,7 @@ h1, h2, h3 { letter-spacing: 0; }
 @media (max-width: 560px) {
   .hero-content { padding: 20px 18px 18px; }
   .hero h2 { max-width: 62%; }
-  .hero h2 [lang="kn"] { font-size: 27px; }
+  .hero h2 .local { font-size: 27px; }
   .hero h2 .en { font-size: 15px; }
   .hero-visual { opacity: .9; }
   .composer-controls { flex-wrap: wrap; }
@@ -629,7 +629,7 @@ h1, h2, h3 { letter-spacing: 0; }
   .page-actions { width: 100%; justify-content: space-between; }
   .voice-status, .vs-confirm { max-width: none; }
   .hero h2 { max-width: 100%; }
-  .hero h2 [lang="kn"] { font-size: 22px; }
+  .hero h2 .local { font-size: 22px; }
   .hero-visual { display: none; }
   .vs-text strong { font-size: 17px; }
 }
@@ -682,7 +682,7 @@ h1, h2, h3 { letter-spacing: 0; }
 .area-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--a-soft); color: var(--a); }
 .area-icon .icon { width: 21px; height: 21px; stroke-width: 2; }
 .area-name { font: 800 16px/1.15 var(--display); }
-.area-name small { display: block; margin-top: 1px; color: var(--muted); font: 600 12px/1.2 "Noto Sans Kannada", system-ui, sans-serif; }
+.area-name small { display: block; margin-top: 1px; color: var(--muted); font: 600 12px/1.2 "Noto Sans", system-ui, sans-serif; }
 .area > strong { grid-column: 1 / -1; margin-top: 6px; color: var(--a); font: 800 clamp(22px, 2.2vw, 30px)/1.05 var(--display); font-variant-numeric: tabular-nums; }
 .area-note { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.35; }
 
@@ -692,7 +692,7 @@ h1, h2, h3 { letter-spacing: 0; }
 .area-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .area-head .area-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--a); color: #fff; }
 .area-head h2 { font: 800 22px/1.15 var(--display); color: var(--ink); }
-.area-head h2 span { color: var(--a); font: 700 15px/1 "Noto Sans Kannada", system-ui, sans-serif; margin-left: 6px; }
+.area-head h2 span { color: var(--muted); font: 600 14px/1 "Noto Sans", system-ui, sans-serif; margin-left: 8px; }
 .area-head p { margin-top: 2px; color: var(--muted); font-size: 13px; }
 .area-section .panel { margin: 0 0 12px; }
 .area-section .dashboard-grid { margin-top: 12px; }
@@ -756,3 +756,9 @@ h1, h2, h3 { letter-spacing: 0; }
   .busy li:nth-child(even) small { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .area { transition: none; } .area:hover { transform: none; } }
+
+/* the page speaks the language picked for the mic: Telugu and Hindi in their own scripts */
+/* the display font is drawn for Kannada; Telugu and Hindi read better in their own Noto faces */
+[lang="te"] { font-family: "Noto Sans Telugu", "Noto Sans", system-ui, sans-serif !important; letter-spacing: 0 !important; }
+[lang="hi"] { font-family: "Noto Sans Devanagari", "Noto Sans", system-ui, sans-serif !important; letter-spacing: 0 !important; }
+.hero h2 .local[lang="te"], .hero h2 .local[lang="hi"] { font-weight: 700; }

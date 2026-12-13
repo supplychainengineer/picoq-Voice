@@ -95,13 +95,13 @@
 
   <nav class="areas" aria-label="Your shop in four parts">
     <a class="area" data-area="sales" href="#area-sales"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-receipt"/></svg></span>
-      <span class="area-name">Daily transactions<small lang="kn">ದಿನದ ವಹಿವಾಟು</small></span><strong id="tile-sales">—</strong><small class="area-note" id="tile-sales-note">Loading…</small></a>
+      <span class="area-name" data-name="sales">Daily transactions</span><strong id="tile-sales">—</strong><small class="area-note" id="tile-sales-note">Loading…</small></a>
     <a class="area" data-area="stock" href="#area-stock"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-box"/></svg></span>
-      <span class="area-name">Inventory<small lang="kn">ಸ್ಟಾಕ್</small></span><strong id="tile-stock">—</strong><small class="area-note" id="tile-stock-note">Loading…</small></a>
+      <span class="area-name" data-name="stock">Inventory</span><strong id="tile-stock">—</strong><small class="area-note" id="tile-stock-note">Loading…</small></a>
     <a class="area" data-area="insights" href="#area-insights"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span>
-      <span class="area-name">Store insights<small lang="kn">ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ</small></span><strong id="tile-insights">—</strong><small class="area-note" id="tile-insights-note">Loading…</small></a>
+      <span class="area-name" data-name="insights">Store insights</span><strong id="tile-insights">—</strong><small class="area-note" id="tile-insights-note">Loading…</small></a>
     <a class="area" data-area="sourcing" href="#area-sourcing"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-repeat"/></svg></span>
-      <span class="area-name">Sourcing<small lang="kn">ಏನು ತರಿಸಬೇಕು</small></span><strong id="tile-sourcing">—</strong><small class="area-note" id="tile-sourcing-note">Loading…</small></a>
+      <span class="area-name" data-name="sourcing">Sourcing</span><strong id="tile-sourcing">—</strong><small class="area-note" id="tile-sourcing-note">Loading…</small></a>
   </nav>
 
   <section class="hero" id="composer" aria-labelledby="voice-title">
@@ -120,8 +120,8 @@
           <button type="button" class="later" data-needs="later">Later</button>
         </div>
       </div>
-      <h2 id="voice-title"><span lang="kn">ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?</span><span class="en">What happened at the shop today?</span></h2>
-      <p class="hero-description">Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English.</p>
+      <h2 id="voice-title"><span class="local" lang="kn">ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?</span><span class="en">What happened at the shop today?</span></h2>
+      <p class="hero-description" data-t="say">Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English.</p>
       <div class="composer-controls">
         <button id="mic" class="mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="micnote">Start listening</span></button>
         <form id="typed" class="typed">
@@ -158,12 +158,12 @@
   </section>
 
   <section class="attention" id="attention" aria-labelledby="attention-title">
-    <h2 id="attention-title">Needs you</h2>
+    <h2 id="attention-title" data-t="needs">Needs you</h2>
     <ul class="attention-list" id="attention-list"></ul>
   </section>
 
   <div class="example-strip">
-    <span>Try an example</span>
+    <span data-t="try">Try an example</span>
     <div class="examples" id="examples"></div>
     <button class="view-results" id="view-results" type="button" aria-controls="workspace" hidden>View assistant results <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
   </div>
@@ -181,7 +181,7 @@
   <section class="area-section" id="area-sales" data-area="sales" aria-labelledby="area-sales-title">
     <header class="area-head">
       <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-receipt"/></svg></span>
-      <div><h2 id="area-sales-title">Daily transactions <span lang="kn">ದಿನದ ವಹಿವಾಟು</span></h2><p id="area-sales-sub">Every sale you say or type, and how today compares with yesterday.</p></div>
+      <div><h2 id="area-sales-title" data-name="sales">Daily transactions</h2><p id="area-sales-sub">Every sale you say or type, and how today compares with yesterday.</p></div>
     </header>
     <div class="metrics">
       <article class="metric"><span class="metric-icon green"><svg class="icon" aria-hidden="true"><use href="#i-rupee"/></svg></span><div><h3>Sales today</h3><strong id="metric-revenue">—</strong><small id="trend-revenue">Loading…</small></div></article>
@@ -211,7 +211,7 @@
   <section class="area-section" id="area-stock" data-area="stock" aria-labelledby="area-stock-title">
     <header class="area-head">
       <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-box"/></svg></span>
-      <div><h2 id="area-stock-title">Inventory <span lang="kn">ಸ್ಟಾಕ್</span></h2><p id="area-stock-sub">What's on the shelf, what's running out and what isn't moving.</p></div>
+      <div><h2 id="area-stock-title" data-name="stock">Inventory</h2><p id="area-stock-sub">What's on the shelf, what's running out and what isn't moving.</p></div>
     </header>
     <div class="area-facts" id="stock-facts"></div>
     <section class="panel stock-panel" id="stock-panel" aria-labelledby="stock-title">
@@ -230,7 +230,7 @@
   <section class="area-section" id="area-insights" data-area="insights" aria-labelledby="area-insights-title">
     <header class="area-head">
       <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span>
-      <div><h2 id="area-insights-title">Store insights <span lang="kn">ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ</span></h2><p id="area-insights-sub">How busy the shop is through the day, and what earns most.</p></div>
+      <div><h2 id="area-insights-title" data-name="insights">Store insights</h2><p id="area-insights-sub">How busy the shop is through the day, and what earns most.</p></div>
     </header>
     <section class="panel busy-panel" aria-labelledby="busy-title">
       <div class="panel-heading">
@@ -261,7 +261,7 @@
   <section class="area-section" id="area-sourcing" data-area="sourcing" aria-labelledby="area-sourcing-title">
     <header class="area-head">
       <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-repeat"/></svg></span>
-      <div><h2 id="area-sourcing-title">Sourcing <span lang="kn">ಏನು ತರಿಸಬೇಕು</span></h2><p id="area-sourcing-sub">What to buy for the next two weeks, from what sells and what's left.</p></div>
+      <div><h2 id="area-sourcing-title" data-name="sourcing">Sourcing</h2><p id="area-sourcing-sub">What to buy for the next two weeks, from what sells and what's left.</p></div>
     </header>
     <section class="panel buy-panel" aria-labelledby="buy-title">
       <div class="panel-heading">

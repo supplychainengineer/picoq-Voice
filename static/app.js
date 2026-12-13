@@ -908,6 +908,40 @@ $("photo").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 const languageButtons = [...document.querySelectorAll(".langs button")];
+// What the page says in each language the mic listens in. English shows English only; the others show the
+// local words big with English small underneath, so a helper reading over the owner's shoulder still follows.
+const WORDS = {
+  hero: { kn: "ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?", te: "ఈరోజు షాపులో ఏం జరిగింది?", hi: "आज दुकान में क्या हुआ?", en: "What happened at the shop today?" },
+  say: { kn: "ಮಾರಾಟ, ಬಂದ ಸ್ಟಾಕ್ ಅಥವಾ ಪ್ರಶ್ನೆ ಹೇಳಿ: ಕನ್ನಡ, ತೆಲುಗು, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ.",
+         te: "అమ్మకం, వచ్చిన సరుకు లేదా ప్రశ్న చెప్పండి: తెలుగు, కన్నడ, హిందీ లేదా ఇంగ్లీష్‌లో.",
+         hi: "बिक्री, आया हुआ माल या कोई सवाल बोलिए: हिंदी, कन्नड़, तेलुगु या अंग्रेज़ी में.",
+         en: "Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English." },
+  needs: { kn: "ನಿಮ್ಮ ಗಮನ ಬೇಕು", te: "మీ దృష్టి కావాలి", hi: "आपका ध्यान चाहिए", en: "Needs you" },
+  try: { kn: "ಉದಾಹರಣೆ ಹೇಳಿ ನೋಡಿ", te: "ఉదాహరణ ప్రయత్నించండి", hi: "उदाहरण आज़माइए", en: "Try an example" },
+  sales: { kn: "ದಿನದ ವಹಿವಾಟು", te: "రోజువారీ లావాదేవీలు", hi: "रोज़ का लेन-देन", en: "Daily transactions" },
+  stock: { kn: "ಸ್ಟಾಕ್", te: "స్టాక్", hi: "स्टॉक", en: "Inventory" },
+  insights: { kn: "ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ", te: "షాప్ ఎలా నడుస్తోంది", hi: "दुकान कैसी चल रही है", en: "Store insights" },
+  sourcing: { kn: "ಏನು ತರಿಸಬೇಕು", te: "ఏం తెప్పించాలి", hi: "क्या मंगवाना है", en: "Sourcing" },
+};
+function pageLanguage(code) {
+  const say = (key) => WORDS[key][code] || WORDS[key].en;
+  const local = $("voice-title").querySelector(".local");
+  local.textContent = say("hero");
+  local.lang = code;
+  $("voice-title").querySelector(".en").hidden = code === "en";
+  for (const el of document.querySelectorAll("[data-t]")) { el.textContent = say(el.dataset.t); el.lang = code; }
+  for (const el of document.querySelectorAll("[data-name]")) {
+    const en = WORDS[el.dataset.name].en;
+    if (code === "en") { el.textContent = en; el.removeAttribute("lang"); continue; }
+    el.textContent = say(el.dataset.name);
+    el.lang = code;
+    const small = document.createElement(el.tagName === "H2" ? "span" : "small");
+    small.lang = "en";
+    small.textContent = en;
+    el.append(small);
+  }
+}
+
 function setLanguage(button, announce = false) {
   for (const option of languageButtons) {
     option.setAttribute("aria-pressed", option === button);
@@ -915,6 +949,7 @@ function setLanguage(button, announce = false) {
   listenLang = button.dataset.lang || "kn";
   lastLang = listenLang;
   try { localStorage.setItem("picoq-lang", listenLang); } catch (e) { /* storage blocked */ }
+  pageLanguage(listenLang);
   if (announce) {
     toast("Listening in " + button.textContent);
     if (listening) { stopListening(); startListening(); }   // switch language straight away
