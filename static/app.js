@@ -118,13 +118,21 @@ const voiceFor = (code) => {
 let toldNoVoice = {};
 let currentUtterance = null;   // kept so Chrome doesn't drop it half-way
 
+let currentAudio = null, hush = 0;
 async function speak(text, lang, textEn = "") {
-  if (!text) return;
+  if (!text || listening || hush) return;      // a listening session is never interrupted, and never hears Picoq
   lastSaid = String(text).slice(0, 400);
   if (keys.sarvam) {
     try {
       const { audio } = await api("/api/tts", { text, lang });
-      if (audio) { const a = new Audio("data:audio/wav;base64," + audio); speakingNow(true); a.onended = a.onerror = () => speakingNow(false); return await a.play(); }
+      if (audio && !listening) {
+        const a = new Audio("data:audio/wav;base64," + audio);
+        currentAudio = a;
+        speakingNow(true);
+        a.onended = a.onerror = () => { speakingNow(false); if (currentAudio === a) currentAudio = null; };
+        return await a.play();
+      }
+      if (listening) return;
     } catch (e) { /* fall back to the browser's voice */ }
   }
   if (!("speechSynthesis" in window)) return;
@@ -146,13 +154,14 @@ async function speak(text, lang, textEn = "") {
   u.onend = u.onerror = () => { speakingNow(false); currentUtterance = null; };
   currentUtterance = u;
   speechSynthesis.cancel();
-  setTimeout(() => speechSynthesis.speak(u), 120);   // Chrome can swallow speech started right after cancel()
+  setTimeout(() => { if (!listening) speechSynthesis.speak(u); }, 120);   // Chrome can swallow speech started right after cancel()
 }
 
 // --- what was heard -> a card ----------------------------------------------------------------------------------------
 async function heard(text, confidence = 1, mode = "talk", spokenLang = "") {
   text = (text || "").trim();
   if (!text) return;
+  if (mode === "session") return sessionHeard(text, spokenLang);   // listening: collect quietly, never reply
   const code = spokenLang || lastLang;   // typed text has no language: it's worked out from the words
   if (confidence < LOW_CONFIDENCE) {       // noisy counter: don't guess
     me(text, true);
@@ -696,7 +705,7 @@ let micBusy = "", capturing = false, micProblem = "", micErrorText = "", micLate
 const MIC_TEXT = {
   off: ["i-mic-off", "Microphone off", "Tap the yellow button and talk, or type below."],
   starting: ["i-mic", "Starting microphone…", "If your browser asks, allow the microphone."],
-  listening: ["i-mic", "Listening", "Say a sale, a delivery or a question."],
+  listening: ["i-mic", "Listening", "Say every item. Picoq stays quiet until you stop."],
   counter: ["i-mic", "Listening for sales", "Each sale waits for you to confirm it."],
   paused: ["i-mic", "Paused while Picoq speaks", "Listening comes back when it finishes."],
   blocked: ["i-alert", "Microphone blocked", "Tap the lock by the web address, set Microphone to Allow, then tap Try again."],
@@ -816,17 +825,23 @@ async function sarvamListen() {
     if (!wasVoiced || blob.size < 2000) return;
     live("…");
     const form = new FormData(); form.append("audio", blob, "speech.webm"); form.append("lang_code", listenLang);
+    const s = session;
+    if (s) s.stt += 1;
     try {
       const result = await api("/api/stt", null, form);
       live("");
-      if (result.text) heard(result.text, 0.9, "talk", result.lang || listenLang);
-    } catch { live(""); toast("Speech service unavailable. Try again or type your entry."); }
+      if (result.text) heard(result.text, 0.9, s ? "session" : "talk", result.lang || listenLang);
+    } catch {
+      live("");
+      if (s) s.lost += 1;                    // said during the session: counted in the read-back, not shouted now
+      else toast("Speech service unavailable. Try again or type your entry.");
+    } finally { if (s) s.stt -= 1; }
   };
   const tick = () => {
     if (!listening) return;
     an.getByteTimeDomainData(buf);
     let sum = 0; for (const v of buf) sum += (v - 128) ** 2;
-    const loud = Math.sqrt(sum / buf.length) > 6 && !speaking;
+    const loud = Math.sqrt(sum / buf.length) > 6 && !speaking && !currentAudio;
     const now = performance.now();
     if (loud) { voiced = true; quietSince = 0; live("Listening…"); }
     else if (voiced) {
@@ -849,15 +864,17 @@ async function startListening() {
   if (!useSarvam && !Recognition) { micProblem = "unsupported"; return renderMic(); }
   listening = true;
   capturing = false;
+  window.speechSynthesis?.cancel();          // Picoq goes quiet before the mic opens, so it never hears itself
+  if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; speakingNow(false); }
+  startSession();
   renderMic();
-  window.speechSynthesis?.cancel();
   try {
     if (useSarvam) {
       await sarvamListen();
       if (!listening) { media?.stop(); media = null; return; }   // stopped while the browser was asking
       capturing = true;
       renderMic();
-    } else rec = browserRec("talk");
+    } else rec = browserRec("session");
   } catch (e) {
     micFail(["NotAllowedError", "SecurityError"].includes(e?.name) ? "blocked" : "error");
   }
@@ -870,6 +887,254 @@ function stopListening() {
   if (rec) { const r = rec; rec = null; try { r.stop(); } catch {} }
   if (media) { media.stop(); media = null; }
   renderMic();
+  if (session && !session.closing) endSession();
+}
+
+// --- one listening session -------------------------------------------------------------------------------------------
+// From "Hey, listen to me" until stop, Picoq only listens. Each sentence becomes lines on a quiet list under the mic:
+// nothing is said, nothing pops up, nothing is saved, and talk that isn't about the shop is dropped without a word.
+// On stop the whole order is shown as a numbered list (with the questions for unclear lines) to correct, remove a
+// line, or cancel, and it is saved only when the shopkeeper confirms.
+let session = null;
+const NO_ITEMS = { en: "No items heard.", kn: "ಯಾವ ಐಟಂ ಕೇಳಿಸಲಿಲ್ಲ.", te: "ఏ ఐటమ్ వినబడలేదు.", hi: "कोई आइटम नहीं सुना." };
+const ORDER_READ = { en: "{n}, {total}. Check the list and confirm.", kn: "{n}, {total}. ಲಿಸ್ಟ್ ನೋಡಿ ಕನ್ಫರ್ಮ್ ಮಾಡಿ.",
+  te: "{n}, {total}. లిస్ట్ చూసి కన్ఫర్మ్ చేయండి.", hi: "{n}, {total}. लिस्ट देखकर कन्फ़र्म कीजिए." };
+const ORDER_CHECK = { en: "{n}. {q} to answer before saving.", kn: "{n}. ಸೇವ್ ಮಾಡುವ ಮೊದಲು {q} ಉತ್ತರಿಸಿ.",
+  te: "{n}. సేవ్ చేసే ముందు {q} కి జవాబు ఇవ్వండి.", hi: "{n}. सेव करने से पहले {q} का जवाब दीजिए." };
+const ITEMS = { en: (n) => `${n} ${n === 1 ? "item" : "items"}`, kn: (n) => `${n} ಐಟಂ`, te: (n) => `${n} ఐటమ్స్`, hi: (n) => `${n} आइटम` };
+const MEASURE = { kg: ["g", 1000], g: ["g", 1], l: ["ml", 1000], ml: ["ml", 1] };
+const sizeOf = (name) => {
+  const m = /(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/i.exec(name || "");
+  if (!m) return null;
+  const [dim, f] = MEASURE[m[2].toLowerCase()];
+  return [dim, Number(m[1]) * f];
+};
+// "2 kg" of "Tata Salt 1kg" is 2 packets; "500 g" of "Sugar 1kg" is 0.5; tomatoes sold by the kilo take the kilos
+function qtyIn(p, value, unit) {
+  const f = MEASURE[unit];
+  if (!f) return value;
+  if (["kg", "l"].includes(p.unit)) return +(value * f[1] / 1000).toFixed(3);
+  const s = sizeOf(p.name);
+  return s && s[0] === f[0] ? +(value * f[1] / s[1]).toFixed(3) : value;
+}
+const heardText = (l) => (l.said && l.said !== l.heard ? `${l.said} ${l.heard}` : l.said || `${number.format(l.qty)} ${l.heard}`);
+
+function startSession() {
+  session = { pieces: [], next: 0, inflight: new Set(), stt: 0, lost: 0, closing: false, lang: listenLang };
+  renderSessionList();
+}
+function sessionHeard(text, code) {
+  const s = session;
+  if (!s) return;                                  // a sentence that arrived after the session was read back
+  const seq = s.next++;
+  const body = { text, lang: code || listenLang };
+  const p = api("/api/session", body)
+    .then((r) => { s.pieces[seq] = r; })
+    .catch(() => { s.pieces[seq] = { lines: [], retry: body }; })   // tried again at the end, never an error now
+    .finally(() => { s.inflight.delete(p); if (session === s) renderSessionList(); });
+  s.inflight.add(p);
+}
+const sessionLines = (s) => s.pieces.flatMap((p) => (p && p.lines) || []);
+function renderSessionList() {
+  const lines = session ? sessionLines(session) : [];
+  const box = $("session-list");
+  box.hidden = !lines.length;
+  box.innerHTML = lines.map((l) => (l.status === "ok"
+    ? `<li>${esc(l.said || number.format(l.qty))} ${esc(shortName(l.name))}</li>`
+    : `<li class="is-ask">${esc(heardText(l))} <b aria-label="needs an answer">?</b></li>`)).join("");
+  const c = $("listen-banner-count");
+  if (c) { c.hidden = !lines.length; c.textContent = ITEMS.en(lines.length); }
+}
+async function endSession() {
+  const s = session;
+  if (!s || s.closing) return;
+  s.closing = true;
+  // the browser hands over the last sentence just after the mic stops, and the speech service may still be busy
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = Date.now() + 8000;
+  await wait(900);
+  while ((s.inflight.size || s.stt) && Date.now() < until) await wait(150);
+  if (session === s) session = null;
+  renderSessionList();
+  for (const [i, p] of s.pieces.entries()) {       // a piece the server couldn't take: one more try now
+    if (!p?.retry) continue;
+    try { s.pieces[i] = await api("/api/session", p.retry); } catch { s.lost += 1; s.pieces[i] = { lines: [] }; }
+  }
+  const got = s.pieces.filter(Boolean);
+  const lines = sessionLines(s).map((l) => ({ ...l }));
+  const questions = got.map((p) => p.question).filter(Boolean);
+  const control = got.map((p) => p.control).filter(Boolean).pop();
+  const code = got.find((p) => p.lang)?.lang || s.lang;
+  // what was said for the shop opens the results (talk that was dropped isn't written out on screen)
+  const kept = got.filter((p) => p.lines?.length || p.question || p.control).map((p) => p.heard);
+  if (lines.length || !questions.length) me(kept.length ? kept.join(" · ") : "Listening session", !kept.length);
+  if (lines.length) {
+    orderCard(lines, { lang: code, lost: s.lost, payment: got.map((p) => p.payment).filter(Boolean).pop() || "",
+      heard: kept.join(" · ").slice(0, 1000) });
+  } else if (control && !questions.length && pending?.[control]) {
+    return pending[control]();                     // "haudu" said to the order already on screen
+  } else if (!questions.length) {
+    const said = NO_ITEMS[code] || NO_ITEMS.en;    // a quiet note, not an error and not spoken
+    bot(`<div class="reply muted">${esc(said)}${code === "en" ? "" : `<span class="hint">${NO_ITEMS.en}</span>`}</div><span class="hint">${s.lost ? "Some speech couldn’t be heard clearly. " : ""}Nothing was saved.</span>`);
+  }
+  for (const [i, q] of questions.entries()) {      // questions asked during the session, answered now, in order
+    const loud = !lines.length && i === questions.length - 1;
+    if (!loud) hush += 1;
+    try { await heard(q, 1, "talk", code); } finally { if (!loud) hush -= 1; }
+  }
+}
+
+function orderCard(lines, meta) {
+  const el = bot("");
+  lines.forEach((l) => { l.heardAs = heardText(l); });   // what was said, kept when the line is corrected
+  const ids = { sale: newId(), stock_in: newId() };   // one id per kind: a retried save is counted once
+  let phase = "draft", editing = -1, products = null;
+  const isAsk = (l) => l.status === "ask";
+  const unitOf = (l) => (l.kind === "stock_in" ? l.unit_cost ?? null : l.unit_price);
+  const amount = (l) => (isAsk(l) || unitOf(l) == null ? null : l.qty * unitOf(l));
+  const sales = () => lines.filter((l) => !isAsk(l) && l.kind === "sale");
+  const saleTotal = () => sales().reduce((t, l) => t + amount(l), 0);
+  const asks = () => lines.filter(isAsk).length;
+  const ready = () => lines.length > 0 && !asks() && editing < 0;
+  const fill = (map, code) => (map[code] || map.en).replace("{n}", (ITEMS[code] || ITEMS.en)(lines.length))
+    .replace("{total}", rs(saleTotal())).replace("{q}", asks());
+  const header = (code = meta.lang) => fill(asks() ? ORDER_CHECK : ORDER_READ, code);
+  const summary = () => {
+    const named = lines.filter((l) => !isAsk(l)).map((l) => `${number.format(l.qty)} ${shortName(l.name)}`);
+    const items = named.length > 2 ? `${named.slice(0, 2).join(", ")} + ${named.length - 2} more` : named.join(", ");
+    return [items, sales().length ? rs(saleTotal()) : "", asks() ? `${asks()} to answer` : ""].filter(Boolean).join(" · ");
+  };
+  const render = () => {
+    const rows = lines.map((l, i) => {
+      const n = `<span class="o-n">${i + 1}</span>`;
+      const del = `<button type="button" class="o-del" data-del="${i}" aria-label="Remove line ${i + 1}" title="Remove this line">×</button>`;
+      if (isAsk(l)) {
+        const opts = (l.options || []).map((o) => `<button type="button" class="pick" data-line="${i}" data-pick="${o.id}">${esc(o.name)}</button>`).join("");
+        const en = meta.lang !== "en" && l.question_en ? `<span class="hint">${esc(l.question_en)}</span>` : "";
+        return `<li class="o-line is-ask">${n}<div class="o-body"><b class="warn">${esc(l.question || l.question_en)}</b>${en}
+          <span class="hint">heard “${esc(l.heardAs)}”</span>
+          <div class="acts">${opts}<button type="button" data-choose="${i}">Choose item…</button></div><div data-chooser="${i}"></div></div>${del}</li>`;
+      }
+      const unit = unitOf(l), amt = amount(l);
+      const qty = editing === i
+        ? `<input class="o-qty" data-qty="${i}" type="number" inputmode="decimal" min="0.001" step="any" value="${l.qty}" aria-label="How many ${esc(l.name)}">`
+        : `${number.format(l.qty)}${unit == null ? "" : ` × ${rs(unit)}`}`;
+      const hint = l.heardAs ? `<span class="hint">heard “${esc(l.heardAs)}”</span>` : "";
+      return `<li class="o-line">${n}<div class="o-body"><b>${esc(l.name)}</b>${l.kind === "stock_in" ? ' <span class="o-kind">stock in</span>' : ""}${hint}</div>
+        <span class="o-qty-cell">${qty}</span><span class="o-amt">${amt == null ? "—" : rs(amt)}</span>
+        <button type="button" class="o-edit" data-edit="${i}">${editing === i ? "Done" : "Edit"}</button>${del}</li>`;
+    }).join("");
+    const q = asks(), stockLines = lines.filter((l) => !isAsk(l) && l.kind === "stock_in").length;
+    el.innerHTML = `<span class="tag">Order · not saved yet</span>
+      <div class="reply">${esc(header())}</div>
+      <ol class="o-lines">${rows}</ol>
+      ${sales().length ? `<div class="total"><span>Total${` · ${esc(meta.payment || "cash")}`}</span><span>${rs(saleTotal())}</span></div>` : ""}
+      ${stockLines ? `<p class="hint">${stockLines} stock ${stockLines === 1 ? "line" : "lines"} add to the shelf when saved.</p>` : ""}
+      ${meta.lost ? `<p class="hint">Some speech couldn’t be heard clearly. Say or type anything that’s missing.</p>` : ""}
+      <div class="acts"><button type="button" class="go" data-save ${ready() ? "" : "disabled"}>${q ? `Answer ${q} ${q === 1 ? "question" : "questions"} first` : editing >= 0 ? "Finish editing first" : "Confirm and save"}</button><button type="button" data-cancel>Cancel all</button></div>
+      <div class="state" role="status" data-state></div>`;
+    confirmation.yes = ready() ? save : null;
+    renderNeeds();
+  };
+  const finish = (label, note) => {
+    phase = "done";
+    closeWaiting(confirmation);
+    el.querySelector(".tag").textContent = label;
+    el.querySelector(".reply")?.remove();
+    el.querySelectorAll(".acts, .o-edit, .o-del, [data-chooser]").forEach((x) => x.remove());
+    el.querySelector("[data-state]").innerHTML = note;
+  };
+  const cancel = () => { if (phase === "draft") finish("Cancelled", "Nothing was saved."); };
+  const setProduct = (l, p) => {
+    Object.assign(l, { status: "ok", product_id: p.id, name: p.name, unit_price: p.price, qty: qtyIn(p, l.qty, l.unit) });
+    delete l.question; delete l.question_en;
+  };
+  const productList = async () => (products = products || (await api("/api/products")).products);
+  const save = async () => {
+    if (phase !== "draft" || !ready()) return;
+    phase = "saving";
+    el.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    el.querySelector("[data-state]").textContent = "Saving…";
+    const done = [];
+    try {
+      for (const kind of ["sale", "stock_in"]) {
+        const group = lines.filter((l) => l.kind === kind);
+        if (!group.length) continue;
+        const body = { client_id: ids[kind], kind, payment: kind === "sale" ? meta.payment || "cash" : "", heard: meta.heard, lang: meta.lang, source: "voice",
+          lines: group.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_price: l.unit_price, unit_cost: kind === "stock_in" ? l.unit_cost ?? null : null })) };
+        if (!navigator.onLine) {
+          if (!queue(body)) throw new Error("Couldn’t keep it on this phone.");
+          done.push({ queued: true });
+        } else done.push({ res: await api("/api/save", body) });
+      }
+    } catch (e) {
+      phase = "draft";                             // anything already saved keeps its id: trying again counts it once
+      render();
+      el.querySelector("[data-state]").innerHTML = `<span class="warn"><b>Not saved.</b> ${esc(e.message || "Picoq couldn’t reach the shop’s records.")}</span><span class="hint">Try again is safe: nothing is counted twice.</span>`;
+      return;
+    }
+    const saved = done.filter((d) => d.res);
+    finish(saved.length ? "Order recorded" : "Order kept on this phone",
+      done.map((d, i) => (d.res ? `<div data-saved="${i}">${esc(d.res.reply)} <button data-undo>Undo (${UNDO_SECONDS})</button></div>` : "<div>Queued to sync when you’re back online.</div>")).join(""));
+    el.querySelector(".tag").classList.add("is-done");
+    done.forEach((d, i) => { if (d.res) undoTimer(el.querySelector(`[data-saved="${i}"]`), d.res.entry_id, meta.lang); });
+    toast(sales().length ? `Order recorded · ${rs(saleTotal())}` : "Stock recorded");
+    if (saved[0]) speak(saved[0].res.reply, meta.lang, saved[0].res.reply_en);
+    refreshDashboard();
+  };
+  const doneEditing = () => {
+    const input = el.querySelector("[data-qty]");
+    const v = Number(input?.value);
+    if (input && v > 0) lines[editing].qty = v;
+    editing = -1;
+    render();
+  };
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || phase !== "draft") return;
+    if (b.dataset.del != null) {
+      lines.splice(Number(b.dataset.del), 1);
+      editing = -1;
+      if (!lines.length) return finish("Cancelled", "Every line was removed. Nothing was saved.");
+      return render();
+    }
+    if (b.dataset.edit != null) {
+      if (editing === Number(b.dataset.edit)) return doneEditing();
+      editing = Number(b.dataset.edit);
+      render();
+      return el.querySelector("[data-qty]")?.focus();
+    }
+    if (b.dataset.pick) {
+      const p = (await productList()).find((x) => x.id === Number(b.dataset.pick));
+      if (p) { setProduct(lines[Number(b.dataset.line)], p); render(); }
+      return;
+    }
+    if (b.dataset.choose != null) {
+      const i = Number(b.dataset.choose), list = await productList();
+      const box = el.querySelector(`[data-chooser="${i}"]`);
+      box.innerHTML = `<select data-select="${i}" aria-label="Which item is line ${i + 1}?"><option value="">Choose the item…</option>${list.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>`;
+      return box.querySelector("select").focus();
+    }
+    if (b.hasAttribute("data-save")) return save();
+    if (b.hasAttribute("data-cancel")) return cancel();
+  });
+  el.addEventListener("change", (e) => {
+    const sel = e.target.closest("[data-select]");
+    const p = sel && products?.find((x) => x.id === Number(sel.value));
+    if (p) { setProduct(lines[Number(sel.dataset.select)], p); render(); }
+  });
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("[data-qty]")) { e.preventDefault(); doneEditing(); } });
+  const confirmation = { yes: null, no: cancel, el, title: "Confirm order", summary };
+  confirmation.correct = () => {                 // "Correct" under the mic: edit the first line's quantity
+    const i = lines.findIndex((l) => !isAsk(l));
+    if (phase !== "draft" || i < 0) return;
+    editing = i;
+    render();
+    el.querySelector("[data-qty]")?.focus();
+  };
+  render();
+  setPending(confirmation);
+  speak(header(), meta.lang, header("en"));       // the session is over: now Picoq may speak
 }
 
 // pause the mic while Picoq speaks, then pick up again

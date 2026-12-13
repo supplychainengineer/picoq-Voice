@@ -68,6 +68,25 @@ SAMPLE = [
     ("Rin Bar 250g", "household", 18, 22, 22, 60, 2.5, "rin|rin bar|ರಿನ್|రిన్|रिन"),
 ]
 
+# Added after the sample's history was made, so its 60 days of sales stay the same. Shops that already have a database
+# get them too (once, by name). Jaggery is "bella" at a Kannada counter; Mysore Sandal is the local soap.
+SAMPLE_MORE = [
+    ("Jaggery 1kg", "grocery", 55, 65, 70, 40, 0, "jaggery|bella|bellam|ಬೆಲ್ಲ|బెల్లం|gud|gur|गुड़|गुड"),
+    ("Mysore Sandal Soap 75g", "soap", 42, 50, 55, 48, 0, "mysore sandal|mysore sandal soap|sandal soap|sandal|"
+     "ಮೈಸೂರು ಸ್ಯಾಂಡಲ್|ಮೈಸೂರ್ ಸ್ಯಾಂಡಲ್|మైసూర్ శాండల్|मैसूर सैंडल"),
+]
+
+
+def add_products(con, items: list) -> None:
+    """Products a shop doesn't have yet (matched by name), with their aliases. No history."""
+    for name, cat, cost, price, mrp, stock, _per_day, aliases in items:
+        if con.execute("SELECT 1 FROM products WHERE name=?", (name,)).fetchone():
+            continue
+        pid = con.execute("INSERT INTO products(name,category,cost,price,mrp,stock) VALUES(?,?,?,?,?,?)",
+                          (name, cat, cost, price, mrp, stock)).lastrowid
+        words = {name.casefold(), *[a.strip().casefold() for a in aliases.split("|") if a.strip()]}
+        con.executemany("INSERT OR IGNORE INTO aliases(product_id,alias) VALUES(?,?)", [(pid, a) for a in words])
+
 
 # Which demo business this request is for (app/stores.py); set per request from the X-Picoq-Store header
 STORE: ContextVar[str] = ContextVar("store", default="kirana")
@@ -129,6 +148,8 @@ def _init_one(seed: bool, sample: list) -> None:
                 fresh.fill(con)
             else:
                 fill_sample(con, sample=sample)
+        if seed and STORE.get() == "kirana":
+            add_products(con, SAMPLE_MORE)
         from . import stores
         for name, days in stores.SHELF.items():
             con.execute("UPDATE products SET shelf_days=? WHERE name=? AND shelf_days IS NULL", (days, name))
