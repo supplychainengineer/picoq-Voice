@@ -37,6 +37,7 @@
   <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 4h8l10 10-7 7L3 10Z"/><circle cx="7.5" cy="8.5" r="1"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm13-1a5 5 0 0 1 0 8m2.5-10.5a8.5 8.5 0 0 1 0 13"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--card)"/><circle cx="15" cy="17" r="2" fill="var(--card)"/></symbol>
 </svg>
 <a class="skip-link" href="#composer">Skip to voice assistant</a>
@@ -88,6 +89,7 @@
     <button type="button" data-store="kirana" aria-pressed="true"><span aria-hidden="true">🛒</span>Kirana</button>
     <button type="button" data-store="barber" aria-pressed="false"><span aria-hidden="true">💈</span>Barber</button>
     <button type="button" data-store="bakery" aria-pressed="false"><span aria-hidden="true">🎂</span>Bakery</button>
+    <button type="button" data-store="fresh" aria-pressed="false"><span aria-hidden="true">🥬</span>Vegetables</button>
   </div>
   <div class="page-head">
     <div class="shop-id">
@@ -113,6 +115,42 @@
     <a class="area" data-area="sourcing" href="#area-sourcing"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-repeat"/></svg></span>
       <span class="area-name" data-name="sourcing">Sourcing</span><strong id="tile-sourcing">—</strong><small class="area-note" id="tile-sourcing-note">Loading…</small></a>
   </nav>
+
+  <section class="closeday" id="closeday" aria-labelledby="closeday-title" hidden>
+    <div class="closeday-head">
+      <div>
+        <p class="closeday-kicker"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Close the day</p>
+        <h2 id="closeday-title">Today, and what to order for tomorrow</h2>
+        <p class="closeday-sub" id="closeday-sub">Worked out from every sale and delivery Picoq has heard.</p>
+      </div>
+      <button class="closeday-hear" id="closeday-hear" type="button"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Hear it</button>
+    </div>
+    <div class="closeday-grid">
+      <div class="cd-col cd-today">
+        <h3>Today so far</h3>
+        <strong class="cd-big" id="cd-today">—</strong>
+        <p class="cd-note" id="cd-today-note"></p>
+        <ul class="cd-list" id="cd-top"></ul>
+      </div>
+      <div class="cd-col cd-spoil" id="cd-spoil-col">
+        <h3>Spoils tonight</h3>
+        <strong class="cd-big" id="cd-spoil-total">—</strong>
+        <p class="cd-note">Left after this evening's sales, past its shelf life by closing.</p>
+        <ul class="cd-list" id="cd-spoil"></ul>
+      </div>
+      <div class="cd-col cd-order" id="cd-order-col">
+        <h3>Order for <span id="cd-tomorrow">tomorrow</span></h3>
+        <strong class="cd-big" id="cd-order-total">—</strong>
+        <p class="cd-note">Expected sales for that day of the week, less what's still good on the shelf.</p>
+        <ul class="cd-list" id="cd-order"></ul>
+        <a class="cd-send" id="cd-send" href="#" target="_blank" rel="noopener" hidden>Send to supplier on WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg></a>
+      </div>
+    </div>
+    <div class="cd-outcome" id="cd-outcome" hidden>
+      <div class="cd-outcome-num"><strong id="cd-saved">—</strong><span>more profit a month</span></div>
+      <p id="cd-outcome-text"></p>
+    </div>
+  </section>
 
   <section class="hero" id="composer" aria-labelledby="voice-title">
     <div class="hero-content">
