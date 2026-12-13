@@ -93,8 +93,24 @@ def shop_open(con) -> tuple[bool, str | None]:
     return (row is None or row["value"] == "1"), (row["at"] if row else None)
 
 
-def catalogue(item: str = "") -> dict:
-    name, _t, lat, lng = nearby.own_shop()
+def shop_name(store: str) -> str:
+    """The kirana is this app's own shop (PICOQ_SHOP_NAME for a real one); the others are the sample shops."""
+    from .stores import STORES
+    return nearby.own_shop()[0] if store == "kirana" else STORES[store]["name"]
+
+
+def catalogue(item: str = "", store: str = "kirana") -> dict:
+    """One shop's public shelf: what a customer at the counter could see (never costs or margins)."""
+    token = db.STORE.set(store)
+    try:
+        return _catalogue(item, store)
+    finally:
+        db.STORE.reset(token)
+
+
+def _catalogue(item: str, store: str) -> dict:
+    _n, _t, lat, lng = nearby.own_shop()
+    name = shop_name(store)
     asked = [w for w in item.casefold().split() if w not in {"price", "of", "the", "a", "an"}]
     with db.connect() as con:
         is_open, open_at = shop_open(con)
@@ -111,7 +127,7 @@ def catalogue(item: str = "") -> dict:
         deals = [{"deal": d["title"], "price_rupees": d["price"], "published": d["created_at"][:16]} for d in insights.deals(con)]
     return {"shop": name, "place": "Gowribidanur, Karnataka, India", "lat": lat, "lng": lng,
             "map": f"https://maps.google.com/?q={lat:.6f},{lng:.6f}", "open_now": is_open, "open_changed_at": open_at,
-            "stock_updated_at": updated, "page": f"{public_url()}/store", "products": products, "deals": deals,
+            "stock_updated_at": updated, "page": f"{public_url()}/store" + ("" if store == "kirana" else f"?shop={store}"), "products": products, "deals": deals,
             "note": "Live from the shop's own records, updated as the owner records sales and deliveries by voice."}
 
 
@@ -152,9 +168,14 @@ def _live(c: dict) -> dict:
 LABEL = {"in_stock": "In stock", "few_left": "Only a few left", "out_of_stock": "Out of stock"}
 
 
+def _shop(shop: str) -> str:
+    from .stores import STORES
+    return shop if shop in STORES else "kirana"
+
+
 @router.get("/store")
-def store_page():
-    c = catalogue()
+def store_page(shop: str = "kirana"):
+    c = catalogue(store=_shop(shop))
     e = html.escape
     rows = "".join(f"<tr id=\"{e(p['product'].replace(' ', '-'))}\"><td>{e(p['product'])}</td><td>{e(p['category'])}</td><td class=n>₹{p['price_rupees']:g}</td>"
                    f"<td class='{p['availability']}'>{LABEL[p['availability']]}</td></tr>" for p in c["products"])
@@ -235,8 +256,8 @@ section{{border-top:1px solid #8884;padding:8px 0}}.btn{{display:inline-block;pa
 
 
 @router.get("/store.json")
-def store_json(item: str = ""):
-    c = catalogue(item[:60])
+def store_json(item: str = "", shop: str = "kirana"):
+    c = catalogue(item[:60], _shop(shop))
     return JSONResponse(c, headers=_live(c))
 
 

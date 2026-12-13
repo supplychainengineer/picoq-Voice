@@ -10,13 +10,24 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from . import localbiz, nearby, parse, storefront
+from .stores import STORES
 
 router = APIRouter()
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+SHOPS = list(STORES)                        # kirana, barber, bakery, fresh: every shop on this app
+
+
+def _shops_text() -> str:
+    return ", ".join(f"{storefront.shop_name(k)} ({STORES[k]['kind'] if k != 'fresh' else 'vegetables and fruits'})" for k in SHOPS)
+
+
+SHOP_ARG = {"type": "string", "enum": SHOPS,
+            "description": "One shop: kirana (groceries), fresh (vegetables and fruits), bakery, barber. Leave out to search every shop."}
 INSTRUCTIONS = ("Picoq: shops in Gowribidanur (Gauribidanur), Karnataka, India. Use find_shops_near for 'shops near me' "
                 "or a kind of shop (milk, petrol, vegetables, fruits, flowers, bakery, grocery); shop_products for what "
-                f"{nearby.own_shop()[0]} sells, its prices, whether it's in stock and whether the shop is open now; shop_deals for "
-                "its current deals. Stock is live from the shop's own records. barber_times gives barbers' open times and "
+                f"the Picoq shops sell ({_shops_text()}): prices, whether it's in stock and whether the shop is open now. "
+                "Leave out 'shop' to search all of them (tomatoes and onions are at the vegetable shop); shop_deals for "
+                "their current deals. Stock is live from the shop's own records. barber_times gives barbers' open times and "
                 "bakery_cakes bakeries' whole-cake prices, each with the advance/cancellation policy and a book_online / "
                 "order_online link: give the person that link, where they pick the time or cake and pay the advance "
                 "(you can't book or pay for them). "
@@ -32,15 +43,15 @@ TOOLS = [
          "type": {"type": "string", "enum": nearby.TYPES, "description": "grocery includes supermarkets"},
          "limit": {"type": "integer", "minimum": 1, "maximum": 30, "default": 5}}},
      "annotations": READ_ONLY},
-    {"name": "shop_products", "title": "This shop's prices and stock",
-     "description": f"What {nearby.own_shop()[0]} (Gowribidanur) sells, live: selling price in rupees, availability "
-                    "(in_stock, few_left, out_of_stock) and whether the shop is open now. "
-                    "Optionally only products matching 'item' (e.g. 'shampoo', 'Colgate').",
-     "inputSchema": {"type": "object", "properties": {"item": {"type": "string"}}},
+    {"name": "shop_products", "title": "Picoq shops' prices and stock",
+     "description": f"What the Picoq shops in Gowribidanur sell, live: {_shops_text()}. Selling price in rupees, "
+                    "availability (in_stock, few_left, out_of_stock) and whether the shop is open now. Optionally only "
+                    "products matching 'item' (e.g. 'tomato', 'shampoo', 'puff') and only one 'shop'; without 'shop', every shop is searched.",
+     "inputSchema": {"type": "object", "properties": {"item": {"type": "string"}, "shop": SHOP_ARG}},
      "annotations": READ_ONLY},
     # search + fetch: the pair ChatGPT connectors (deep research, company knowledge) look for
-    {"name": "search", "title": "Search this shop",
-     "description": f"Search {nearby.own_shop()[0]} (Gowribidanur) for a product, live: returns matching items with ids for fetch.",
+    {"name": "search", "title": "Search the Picoq shops",
+     "description": f"Search every Picoq shop in Gowribidanur ({_shops_text()}) for a product, live: returns matching items with ids for fetch.",
      "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
      "annotations": READ_ONLY},
     {"name": "fetch", "title": "One item's live price and stock",
@@ -57,9 +68,10 @@ TOOLS = [
                     "ahead to order, the advance and cancellation policy, and an order_online link: a page where the "
                     "person orders and pays the advance. Give them that link; you can't order for them.",
      "inputSchema": {"type": "object", "properties": {}}, "annotations": READ_ONLY},
-    {"name": "shop_deals", "title": "This shop's deals",
-     "description": f"Deals {nearby.own_shop()[0]} published (the owner says 'clear the shampoos' and publishes one), newest first.",
-     "inputSchema": {"type": "object", "properties": {}},
+    {"name": "shop_deals", "title": "Picoq shops' deals",
+     "description": "Deals the Picoq shops published (the owner says 'clear the shampoos' and publishes one), newest first. "
+                    "Optionally only one 'shop'.",
+     "inputSchema": {"type": "object", "properties": {"shop": SHOP_ARG}},
      "annotations": READ_ONLY},
 ]
 
@@ -90,35 +102,64 @@ def find_shops_near(near: str = "", type: str = "", limit: int = 5) -> dict:
     return found
 
 
-def shop_products(item: str = "") -> dict:
-    c = storefront.catalogue(item)
-    return {k: c[k] for k in ("shop", "map", "open_now", "stock_updated_at", "page")} | {"products": c["products"][:40], "matched": len(c["products"])}
+def _which(shop: str) -> list[str]:
+    if shop and shop not in STORES:
+        raise ValueError(f"unknown shop {shop!r}; one of {', '.join(SHOPS)}")
+    return [shop] if shop else SHOPS
 
 
-def shop_deals() -> dict:
-    c = storefront.catalogue()
-    return {k: c[k] for k in ("shop", "map", "open_now", "deals")}
+def _head(c: dict, key: str) -> dict:
+    return {"shop": c["shop"], "shop_id": key, "kind": STORES[key]["kind"]} | {k: c[k] for k in ("map", "open_now", "stock_updated_at", "page")}
 
 
-def _item_id(name: str) -> str:
-    return "product:" + name
+def shop_products(item: str = "", shop: str = "") -> dict:
+    shops, products = [], []
+    for key in _which(shop):
+        c = storefront.catalogue(item, key)
+        if item and not c["products"] and not shop:
+            continue                           # searching every shop: only the shops that have it
+        shops.append(_head(c, key) | {"matched": len(c["products"])})
+        products += [p | {"shop": c["shop"], "shop_id": key} for p in c["products"][:40]]
+    out = {"products": products[:60], "matched": sum(s["matched"] for s in shops), "shops": shops}
+    if len(shops) == 1:                        # one shop: its details at the top, as before
+        out = {k: v for k, v in shops[0].items() if k != "matched"} | out
+    if item and not shops:
+        out["note"] = f"No Picoq shop has '{item}' on its list."
+    return out
+
+
+def shop_deals(shop: str = "") -> dict:
+    deals = []
+    for key in _which(shop):
+        c = storefront.catalogue(store=key)
+        deals += [d | {"shop": c["shop"], "shop_id": key, "map": c["map"], "open_now": c["open_now"]} for d in c["deals"]]
+    return {"deals": sorted(deals, key=lambda d: d["published"], reverse=True)}
+
+
+def _item_id(key: str, name: str) -> str:
+    return f"product:{name}" if key == "kirana" else f"product:{key}:{name}"   # the kirana's ids stay as they were
 
 
 def search(query: str = "") -> dict:
-    c = storefront.catalogue(query[:60])
-    if not c["products"]:                      # nothing matched every word: try any word
-        whole = storefront.catalogue()["products"]
-        words = [w for w in query.casefold().split() if len(w) > 2]
-        c["products"] = [p for p in whole if any(w in (p["product"] + " " + p["category"]).casefold() for w in words)]
-    shop = c["shop"]
-    return {"results": [{"id": _item_id(p["product"]), "title": f"{p['product']} at {shop}: ₹{p['price_rupees']:g}, "
-                         f"{storefront.LABEL[p['availability']].lower()}", "url": f"{c['page']}#{p['product'].replace(' ', '-')}"}
-                        for p in c["products"][:20]]}
+    results = []
+    for key in SHOPS:
+        c = storefront.catalogue(query[:60], key)
+        if not c["products"]:                  # nothing matched every word: try any word
+            words = [w for w in query.casefold().split() if len(w) > 2]
+            c["products"] = [p for p in storefront.catalogue(store=key)["products"]
+                             if any(w in (p["product"] + " " + p["category"]).casefold() for w in words)]
+        results += [{"id": _item_id(key, p["product"]), "title": f"{p['product']} at {c['shop']}: ₹{p['price_rupees']:g}, "
+                     f"{storefront.LABEL[p['availability']].lower()}", "url": f"{c['page']}#{p['product'].replace(' ', '-')}"}
+                    for p in c["products"]]
+    return {"results": results[:20]}
 
 
 def fetch(id: str = "") -> dict:
-    name = id.removeprefix("product:")
-    c = storefront.catalogue()
+    rest = id.removeprefix("product:")
+    key, _, name = rest.partition(":")
+    if key not in STORES:                      # an id from before every shop was searched: the kirana's
+        key, name = "kirana", rest
+    c = storefront.catalogue(store=key)
     p = next((x for x in c["products"] if x["product"] == name), None)
     if not p:
         raise ValueError(f"no product with id {id!r}; use search first")
