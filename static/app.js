@@ -1158,6 +1158,8 @@ function renderOnline(o, kind) {
     : "Customer types <b>haircut</b> on WhatsApp → taps a time → pays the advance → the barber gets the booking."}</p>`;
   $("online-live").innerHTML = live;
   const book = $("online-book");
+  book.textContent = "";
+  book.insertAdjacentHTML("afterbegin", `${o.book_url.includes("wa.me") ? "Book on WhatsApp" : kind === "bakery" ? "Order a cake online" : "Book online"} <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg>`);
   book.hidden = !o.book_url;
   if (o.book_url) book.href = o.book_url;
   $("online-note").textContent = o.live ? "Live from Picoq Local. AI assistants see the same times and prices." : "Sample policy. Each shop sets its own.";
