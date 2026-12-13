@@ -762,3 +762,25 @@ h1, h2, h3 { letter-spacing: 0; }
 [lang="te"] { font-family: "Noto Sans Telugu", "Noto Sans", system-ui, sans-serif !important; letter-spacing: 0 !important; }
 [lang="hi"] { font-family: "Noto Sans Devanagari", "Noto Sans", system-ui, sans-serif !important; letter-spacing: 0 !important; }
 .hero h2 .local[lang="te"], .hero h2 .local[lang="hi"] { font-weight: 700; }
+
+/* Language: one global menu beside the main menu (under the logo on wide screens, by the menu button on phones) */
+.identity { flex-wrap: wrap; gap: 10px; position: relative; }
+.lang-menu { position: relative; order: 3; flex-basis: 100%; margin: 4px 7px 0; }
+.lang-menu > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
+.lang-menu > summary::-webkit-details-marker { display: none; }
+.lang-menu > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.lang-menu[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.lang-menu > summary .icon { width: 17px; height: 17px; color: var(--muted); }
+.lang-menu > summary:focus-visible { outline: 3px solid var(--turmeric); outline-offset: 2px; }
+.lang-menu .langs { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0; display: grid; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 12px 30px #0f1a3a2e; }
+.lang-menu .langs button { justify-content: flex-start; text-align: left; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 15px; font-weight: 600; }
+.lang-menu .langs button:hover:not([aria-pressed="true"]) { background: var(--green-soft); color: var(--ink); border: 0; }
+.lang-menu .langs button[aria-pressed="true"] { background: var(--turmeric); color: var(--ink); font-weight: 800; }
+@media (max-width: 790px) {
+  .identity { flex-wrap: nowrap; }
+  .brand { margin-right: auto; }
+  .lang-menu { order: 0; flex-basis: auto; margin: 0; }
+  .lang-menu > summary { min-height: 44px; }
+  .lang-menu .langs { position: fixed; top: 58px; left: auto; right: 16px; min-width: 180px; }
+}
+@media (max-width: 380px) { .brand small { display: none; } }

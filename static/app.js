@@ -670,11 +670,29 @@ function live(text) {
   const d = $("dock-live"); if (d) { d.hidden = !text; d.textContent = text || ""; }
 }
 
+// What the page says in each language the mic listens in. English shows English only; the others show the
+// local words big with English small underneath, so a helper reading over the owner's shoulder still follows.
+const WORDS = {
+  hero: { kn: "ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?", te: "ఈరోజు షాపులో ఏం జరిగింది?", hi: "आज दुकान में क्या हुआ?", en: "What happened at the shop today?" },
+  say: { kn: "ಮಾರಾಟ, ಬಂದ ಸ್ಟಾಕ್ ಅಥವಾ ಪ್ರಶ್ನೆ ಹೇಳಿ: ಕನ್ನಡ, ತೆಲುಗು, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ.",
+         te: "అమ్మకం, వచ్చిన సరుకు లేదా ప్రశ్న చెప్పండి: తెలుగు, కన్నడ, హిందీ లేదా ఇంగ్లీష్‌లో.",
+         hi: "बिक्री, आया हुआ माल या कोई सवाल बोलिए: हिंदी, कन्नड़, तेलुगु या अंग्रेज़ी में.",
+         en: "Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English." },
+  needs: { kn: "ನಿಮ್ಮ ಗಮನ ಬೇಕು", te: "మీ దృష్టి కావాలి", hi: "आपका ध्यान चाहिए", en: "Needs you" },
+  try: { kn: "ಉದಾಹರಣೆ ಹೇಳಿ ನೋಡಿ", te: "ఉదాహరణ ప్రయత్నించండి", hi: "उदाहरण आज़माइए", en: "Try an example" },
+  sales: { kn: "ದಿನದ ವಹಿವಾಟು", te: "రోజువారీ లావాదేవీలు", hi: "रोज़ का लेन-देन", en: "Daily transactions" },
+  stock: { kn: "ಸ್ಟಾಕ್", te: "స్టాక్", hi: "स्टॉक", en: "Inventory" },
+  insights: { kn: "ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ", te: "షాప్ ఎలా నడుస్తోంది", hi: "दुकान कैसी चल रही है", en: "Store insights" },
+  sourcing: { kn: "ಏನು ತರಿಸಬೇಕು", te: "ఏం తెప్పించాలి", hi: "क्या मंगवाना है", en: "Sourcing" },
+  listen: { kn: "ನನ್ನ ಮಾತು ಕೇಳಿ", te: "నా మాట వినండి", hi: "मेरी बात सुनो", en: "Hey, listen to me" },
+  listening: { kn: "ಕೇಳ್ತಿದ್ದೀನಿ…", te: "వింటున్నాను…", hi: "सुन रहा हूँ…", en: "I'm listening…" },
+};
+
 // The status line says only what the microphone is really doing: "Listening" appears once capture has started
 // (the browser's onstart, or the stream granted for Sarvam), never just because the button was tapped.
 let micBusy = "", capturing = false, micProblem = "", micErrorText = "", micLater = 0;
 const MIC_TEXT = {
-  off: ["i-mic-off", "Microphone off", "Tap Start listening, or type below."],
+  off: ["i-mic-off", "Microphone off", "Tap the yellow button and talk, or type below."],
   starting: ["i-mic", "Starting microphone…", "If your browser asks, allow the microphone."],
   listening: ["i-mic", "Listening", "Say a sale, a delivery or a question."],
   counter: ["i-mic", "Listening for sales", "Each sale waits for you to confirm it."],
@@ -702,15 +720,18 @@ function renderMic() {
   $("vs-detail").textContent = mode === "error" && micErrorText ? micErrorText
     : mode === "listening" && micBusy === "thinking" ? "Working out what you said…" : detail;
   const on = listening || !!counterRec;
-  const action = ["blocked", "error"].includes(mode) ? "Try again" : on ? "Stop listening" : "Start listening";
+  const word = (key) => WORDS[key][listenLang] || WORDS[key].en;
+  const heard = on && ["listening", "counter"].includes(mode);
+  const action = ["blocked", "error"].includes(mode) ? "Try again" : heard ? word("listening") : on ? label : word("listen");
   for (const b of [mic, $("dock-mic")]) {
     if (!b) continue;
     b.classList.toggle("on", on && capturing);
     b.dataset.state = micBusy || mode;
     b.setAttribute("aria-pressed", String(on));
+    b.title = on ? "Tap to stop listening" : "";
   }
   $("micnote").textContent = action;
-  const dn = $("dock-note"); if (dn) dn.textContent = on ? label : action;
+  const dn = $("dock-note"); if (dn) dn.textContent = action;
   $("dock")?.setAttribute("data-mic", mode);
 }
 // after a pause Chrome ends and restarts recognition: hold the label for a moment so it doesn't flicker
@@ -908,21 +929,6 @@ $("photo").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 const languageButtons = [...document.querySelectorAll(".langs button")];
-// What the page says in each language the mic listens in. English shows English only; the others show the
-// local words big with English small underneath, so a helper reading over the owner's shoulder still follows.
-const WORDS = {
-  hero: { kn: "ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?", te: "ఈరోజు షాపులో ఏం జరిగింది?", hi: "आज दुकान में क्या हुआ?", en: "What happened at the shop today?" },
-  say: { kn: "ಮಾರಾಟ, ಬಂದ ಸ್ಟಾಕ್ ಅಥವಾ ಪ್ರಶ್ನೆ ಹೇಳಿ: ಕನ್ನಡ, ತೆಲುಗು, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ.",
-         te: "అమ్మకం, వచ్చిన సరుకు లేదా ప్రశ్న చెప్పండి: తెలుగు, కన్నడ, హిందీ లేదా ఇంగ్లీష్‌లో.",
-         hi: "बिक्री, आया हुआ माल या कोई सवाल बोलिए: हिंदी, कन्नड़, तेलुगु या अंग्रेज़ी में.",
-         en: "Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English." },
-  needs: { kn: "ನಿಮ್ಮ ಗಮನ ಬೇಕು", te: "మీ దృష్టి కావాలి", hi: "आपका ध्यान चाहिए", en: "Needs you" },
-  try: { kn: "ಉದಾಹರಣೆ ಹೇಳಿ ನೋಡಿ", te: "ఉదాహరణ ప్రయత్నించండి", hi: "उदाहरण आज़माइए", en: "Try an example" },
-  sales: { kn: "ದಿನದ ವಹಿವಾಟು", te: "రోజువారీ లావాదేవీలు", hi: "रोज़ का लेन-देन", en: "Daily transactions" },
-  stock: { kn: "ಸ್ಟಾಕ್", te: "స్టాక్", hi: "स्टॉक", en: "Inventory" },
-  insights: { kn: "ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ", te: "షాప్ ఎలా నడుస్తోంది", hi: "दुकान कैसी चल रही है", en: "Store insights" },
-  sourcing: { kn: "ಏನು ತರಿಸಬೇಕು", te: "ఏం తెప్పించాలి", hi: "क्या मंगवाना है", en: "Sourcing" },
-};
 function pageLanguage(code) {
   const say = (key) => WORDS[key][code] || WORDS[key].en;
   const local = $("voice-title").querySelector(".local");
@@ -950,6 +956,11 @@ function setLanguage(button, announce = false) {
   lastLang = listenLang;
   try { localStorage.setItem("picoq-lang", listenLang); } catch (e) { /* storage blocked */ }
   pageLanguage(listenLang);
+  const current = $("lang-current");
+  current.textContent = button.textContent;
+  current.lang = listenLang;
+  $("lang-menu").open = false;
+  renderMic();
   if (announce) {
     toast("Listening in " + button.textContent);
     if (listening) { stopListening(); startListening(); }   // switch language straight away
@@ -968,6 +979,11 @@ for (const [index, button] of languageButtons.entries()) {
   });
 }
 setLanguage(languageButtons.find((button) => button.dataset.lang === listenLang) || languageButtons[0]);
+// The language menu sits by the main menu, on every page width; it closes on a tap outside it or Escape.
+document.addEventListener("click", (e) => { if (!e.target.closest("#lang-menu")) $("lang-menu").open = false; });
+$("lang-menu").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("lang-menu").open) { $("lang-menu").open = false; $("lang-menu").querySelector("summary").focus(); }
+});
 
 const QUESTIONS = { profit: "What made me the most money this month?", stuck: "What's stuck?", reorder: "What should I reorder?", today: "How much did I sell today?" };
 function renderExamples() {

@@ -46,6 +46,15 @@
       <span class="brand-mark"><svg class="icon"><use href="#i-pulse"/></svg></span>
       <span>Picoq<small id="brand-tagline">Voice for kirana shops</small></span>
     </a>
+    <details class="lang-menu" id="lang-menu">
+      <summary aria-label="Language"><svg class="icon" aria-hidden="true"><use href="#i-language"/></svg><span id="lang-current" lang="kn">ಕನ್ನಡ</span></summary>
+      <div class="langs" role="group" aria-label="Language">
+        <button type="button" data-lang="kn" aria-pressed="true" lang="kn">ಕನ್ನಡ</button>
+        <button type="button" data-lang="te" aria-pressed="false" lang="te">తెలుగు</button>
+        <button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिंदी</button>
+        <button type="button" data-lang="en" aria-pressed="false">English</button>
+      </div>
+    </details>
     <button class="icon-button nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-controls="side-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
   <div class="side-content" id="side-content">
@@ -108,7 +117,7 @@
     <div class="hero-content">
       <div class="voice-status" id="voice-status" data-mic="off">
         <span class="vs-icon" aria-hidden="true"><svg class="icon"><use id="vs-icon" href="#i-mic-off"/></svg></span>
-        <div class="vs-text" role="status" aria-live="polite"><strong id="vs-label">Microphone off</strong><span id="vs-detail">Tap Start listening, or type below.</span></div>
+        <div class="vs-text" role="status" aria-live="polite"><strong id="vs-label">Microphone off</strong><span id="vs-detail">Tap the yellow button and talk, or type below.</span></div>
       </div>
       <div class="vs-confirm" id="vs-confirm" hidden>
         <span class="vs-confirm-icon" aria-hidden="true"><svg class="icon"><use href="#i-alert"/></svg></span>
@@ -123,7 +132,7 @@
       <h2 id="voice-title"><span class="local" lang="kn">ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?</span><span class="en">What happened at the shop today?</span></h2>
       <p class="hero-description" data-t="say">Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English.</p>
       <div class="composer-controls">
-        <button id="mic" class="mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="micnote">Start listening</span></button>
+        <button id="mic" class="mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="micnote">Hey, listen to me</span></button>
         <form id="typed" class="typed">
           <input id="text" autocomplete="off" maxlength="1000" placeholder="e.g. 2 Lux, 70 cash" aria-label="Type a sale, stock delivery, or question">
           <label class="cam" title="Upload a bill photo">
@@ -134,16 +143,6 @@
         </form>
       </div>
       <p id="live" class="live" hidden aria-live="polite"></p>
-      <div class="hero-options">
-        <div class="hero-language"><svg class="icon" aria-hidden="true"><use href="#i-language"/></svg>
-          <div class="langs" role="group" aria-label="Speech language">
-            <button type="button" data-lang="kn" aria-pressed="true" lang="kn">ಕನ್ನಡ</button>
-            <button type="button" data-lang="te" aria-pressed="false" lang="te">తెలుగు</button>
-            <button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिंदी</button>
-            <button type="button" data-lang="en" aria-pressed="false">English</button>
-          </div>
-        </div>
-      </div>
     </div>
     <div class="hero-visual" aria-hidden="true">
       <div class="shop-scene" id="shop-scene">
@@ -294,7 +293,7 @@
   <p class="dock-live" id="dock-live" hidden aria-live="polite"></p>
   <div class="dock-row">
     <button class="dock-type" id="dock-type" type="button" aria-label="Type instead"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
-    <button class="mic dock-mic" id="dock-mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="dock-note">Start listening</span></button>
+    <button class="mic dock-mic" id="dock-mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="dock-note">Hey, listen to me</span></button>
   </div>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>
