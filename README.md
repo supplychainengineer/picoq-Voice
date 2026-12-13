@@ -131,6 +131,25 @@ The same records the owner keeps by voice are published, live, for AI assistants
 | `/mcp` | MCP connector (read-only, no key): `shop_products`, `shop_deals`, `find_shops_near` |
 | `/llms.txt`, `/sitemap.xml` | Pointers for AI crawlers |
 
-picoq.shop forwards these paths here (Netlify `_redirects` in the picoq.shop repo), so they live at `picoq.shop/store`
-without a link from its home page. Never shared: cost, margin, profit, exact stock counts, customers.
-Set `PICOQ_PUBLIC_URL` if the public address isn't `https://picoq.shop`.
+**Public address (e.g. `store.picoq.si`).** Point a subdomain at this app (Render → Custom Domains, a CNAME at the
+registrar) and set `PICOQ_PUBLIC_URL=https://store.picoq.si`. On that address only the public pages and `/mcp` are served,
+with the store at `/`; the owner's screens and `/api` answer 404. Never shared: cost, margin, profit, exact stock counts,
+customers.
+
+**Search engines hear about changes.** Set `INDEXNOW_KEY` (any 8–128 letters/digits; it's public by design) and every
+change to stock, prices, deals or open/closed pings IndexNow (Bing, which ChatGPT search uses, and others), at most once
+per 10 minutes. The key file is served at `/<key>.txt`.
+
+**ChatGPT and Claude connectors.** `/mcp` also has `search` and `fetch`, the pair ChatGPT connectors look for.
+
+## One Picoq, three businesses (demo)
+
+The buttons at the top of the page switch between **Kirana**, **Barber** and **Bakery**. Each has its own book: a
+separate SQLite file next to `PICOQ_DB` (`picoq-barber.db`, `picoq-bakery.db`) with 60 days of made-up sales, so
+the same voice commands and questions work for each ("eradu cutting ondu shave 250 UPI", "mooru puff eradu tea 90
+cash", "what made me the most money?"). Services (haircut, tea) have no stock and are left out of the stock alerts.
+
+The barber and the bakery also show **online bookings on WhatsApp**: the advance, booking charge and cancellation
+policy, and (with `PICOQ_LOCAL_PUBLIC_URL` set to Picoq Local's address) the live open times or cake prices and a
+"Book on WhatsApp" link. The connector at `/mcp` has the same as `barber_times` and `bakery_cakes`, so ChatGPT and
+Claude can tell people where to book. Assistants can't book: the customer books and pays on WhatsApp.

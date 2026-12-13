@@ -9,14 +9,16 @@ import json
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import nearby, parse, storefront
+from . import localbiz, nearby, parse, storefront
 
 router = APIRouter()
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = ("Picoq: shops in Gowribidanur (Gauribidanur), Karnataka, India. Use find_shops_near for 'shops near me' "
                 "or a kind of shop (milk, petrol, vegetables, fruits, flowers, bakery, grocery); shop_products for what "
                 f"{nearby.own_shop()[0]} sells, its prices, whether it's in stock and whether the shop is open now; shop_deals for "
-                "its current deals. Stock is live from the shop's own records. "
+                "its current deals. Stock is live from the shop's own records. barber_times gives barbers' open times and "
+                "bakery_cakes bakeries' whole-cake prices, each with the advance/cancellation policy and a WhatsApp link: "
+                "give the person that link to book or order (assistants can't book for them). "
                 "Distances are straight-line. Give the map link with each shop.")
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 TOOLS = [
@@ -35,6 +37,23 @@ TOOLS = [
                     "Optionally only products matching 'item' (e.g. 'shampoo', 'Colgate').",
      "inputSchema": {"type": "object", "properties": {"item": {"type": "string"}}},
      "annotations": READ_ONLY},
+    # search + fetch: the pair ChatGPT connectors (deep research, company knowledge) look for
+    {"name": "search", "title": "Search this shop",
+     "description": f"Search {nearby.own_shop()[0]} (Gowribidanur) for a product, live: returns matching items with ids for fetch.",
+     "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+     "annotations": READ_ONLY},
+    {"name": "fetch", "title": "One item's live price and stock",
+     "description": "The full live record for an id from search: price in rupees, availability, whether the shop is open.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+     "annotations": READ_ONLY},
+    {"name": "barber_times", "title": "Barber open times in Gowribidanur",
+     "description": "Barbers in Gowribidanur with their next open times, the advance to hold a slot, the booking charge and "
+                    "cancellation fee, and a WhatsApp link where the person books and pays. You can't book for them.",
+     "inputSchema": {"type": "object", "properties": {}}, "annotations": READ_ONLY},
+    {"name": "bakery_cakes", "title": "Cake orders from Gowribidanur bakeries",
+     "description": "Bakeries in Gowribidanur with whole-cake prices per kg (normal, premium, photo, custom), how many hours "
+                    "ahead to order, the advance and cancellation policy, and a WhatsApp link where the person orders.",
+     "inputSchema": {"type": "object", "properties": {}}, "annotations": READ_ONLY},
     {"name": "shop_deals", "title": "This shop's deals",
      "description": f"Deals {nearby.own_shop()[0]} published (the owner says 'clear the shampoos' and publishes one), newest first.",
      "inputSchema": {"type": "object", "properties": {}},
@@ -78,7 +97,54 @@ def shop_deals() -> dict:
     return {k: c[k] for k in ("shop", "map", "open_now", "deals")}
 
 
-CALLS = {"find_shops_near": find_shops_near, "shop_products": shop_products, "shop_deals": shop_deals}
+def _item_id(name: str) -> str:
+    return "product:" + name
+
+
+def search(query: str = "") -> dict:
+    c = storefront.catalogue(query[:60])
+    if not c["products"]:                      # nothing matched every word: try any word
+        whole = storefront.catalogue()["products"]
+        words = [w for w in query.casefold().split() if len(w) > 2]
+        c["products"] = [p for p in whole if any(w in (p["product"] + " " + p["category"]).casefold() for w in words)]
+    shop = c["shop"]
+    return {"results": [{"id": _item_id(p["product"]), "title": f"{p['product']} at {shop}: ₹{p['price_rupees']:g}, "
+                         f"{storefront.LABEL[p['availability']].lower()}", "url": f"{c['page']}#{p['product'].replace(' ', '-')}"}
+                        for p in c["products"][:20]]}
+
+
+def fetch(id: str = "") -> dict:
+    name = id.removeprefix("product:")
+    c = storefront.catalogue()
+    p = next((x for x in c["products"] if x["product"] == name), None)
+    if not p:
+        raise ValueError(f"no product with id {id!r}; use search first")
+    text = (f"{p['product']} ({p['category']}) at {c['shop']}, {c['place']}: ₹{p['price_rupees']:g}, "
+            f"{storefront.LABEL[p['availability']].lower()}. The shop is {'open' if c['open_now'] else 'closed'} now. "
+            f"Map: {c['map']}. Stock last updated {c['stock_updated_at'] or 'not yet'}.")
+    return {"id": id, "title": f"{p['product']} at {c['shop']}", "text": text, "url": c["page"],
+            "metadata": {"price_rupees": p["price_rupees"], "availability": p["availability"], "open_now": c["open_now"],
+                         "shop": c["shop"], "map": c["map"]}}
+
+
+def _local(key: str) -> dict:
+    data = localbiz.public()
+    if data is None:
+        return {"available": False, "note": "Online booking isn't connected right now. Use find_shops_near to find one."}
+    return {"available": True, key: data.get(key, []), "how_to_book": data.get("how_to_book", ""),
+            "updated_at": data.get("updated_at")}
+
+
+def barber_times() -> dict:
+    return _local("barbers")
+
+
+def bakery_cakes() -> dict:
+    return _local("bakeries")
+
+
+CALLS = {"find_shops_near": find_shops_near, "shop_products": shop_products, "search": search, "fetch": fetch,
+         "shop_deals": shop_deals, "barber_times": barber_times, "bakery_cakes": bakery_cakes}
 
 
 def _result(rid, result: dict) -> dict:

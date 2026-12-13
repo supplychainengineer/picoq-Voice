@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 os.environ["PICOQ_DB"] = tempfile.mkdtemp() + "/t.db"
 
@@ -167,6 +168,70 @@ class Understanding(unittest.TestCase):
         self.assertEqual(self.client.get("/api/status").json()["keys"]["sarvam"], False)
 
 
+class ThreeShops(unittest.TestCase):
+    """One Picoq, three businesses: the kirana, a barber and a bakery each keep their own book."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.c = TestClient(app)
+
+    def ask(self, store, text):
+        return self.c.post("/api/understand", json={"text": text}, headers={"X-Picoq-Store": store}).json()
+
+    def test_each_shop_understands_its_own_words(self):
+        r = self.ask("barber", "eradu cutting ondu shave 250 UPI")
+        self.assertEqual([(l["name"], l["qty"]) for l in r["lines"]], [("Haircut", 2), ("Shave", 1)])
+        r = self.ask("bakery", "mooru puff eradu tea 90 cash")
+        self.assertEqual([(l["name"], l["qty"]) for l in r["lines"]], [("Veg Puff", 3), ("Tea", 2)])
+        kirana = [l.get("name") for l in self.ask("kirana", "eradu cutting").get("lines", [])]
+        self.assertNotIn("Haircut", kirana)                                    # the kirana doesn't sell haircuts
+
+    def test_books_are_separate_and_services_have_no_stock_alerts(self):
+        before = self.c.get("/api/status", headers={"X-Picoq-Store": "kirana"}).json()["products"]
+        self.c.post("/api/products", json={"name": "Hot Towel", "price": 30, "category": "service"},
+                    headers={"X-Picoq-Store": "barber"})
+        self.assertEqual(self.c.get("/api/status", headers={"X-Picoq-Store": "kirana"}).json()["products"], before)
+        stuck = self.c.get("/api/insights/stuck", headers={"X-Picoq-Store": "barber"}).json()
+        self.assertFalse(any(r["name"] in ("Haircut", "Facial", "Hot Towel") for r in stuck.get("table", [])))
+        self.assertEqual(self.c.get("/api/shop", headers={"X-Picoq-Store": "bakery"}).json()["name"], "Sample Bakery")
+        self.assertEqual(self.c.get("/api/shop", headers={"X-Picoq-Store": "nonsense"}).json()["name"], "Sample Kirana")
+
+    def test_switcher_shows_booking_policy_and_live_times(self):
+        s = self.c.get("/api/stores", headers={"X-Picoq-Store": "barber"}).json()
+        self.assertEqual([x["key"] for x in s["stores"]], ["kirana", "barber", "bakery"])
+        self.assertFalse(s["online"]["live"])
+        self.assertIn("₹50 advance to hold a slot, counted in the bill", s["online"]["policy"])
+        self.assertIsNone(self.c.get("/api/stores").json()["online"])          # a kirana takes no bookings
+        live = {"barbers": [{"name": "Style Cut", "advance_paise": 5000, "booking_fee_paise": 500, "cancel_fee_paise": 2000,
+                             "open_times": [{"label": "Mon 14 Dec, 10:00 am"}], "book_on_whatsapp": "https://wa.me/91900?text=haircut"}],
+                "bakeries": [], "how_to_book": "Open the WhatsApp link"}
+        with mock.patch("app.localbiz.public", return_value=live):
+            o = self.c.get("/api/stores", headers={"X-Picoq-Store": "barber"}).json()["online"]
+            self.assertEqual((o["live"], o["shop"], o["open_times"]), (True, "Style Cut", ["Mon 14 Dec, 10:00 am"]))
+            self.assertTrue(o["book_url"].startswith("https://wa.me/"))
+            r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                          "params": {"name": "barber_times", "arguments": {}}}).json()
+            self.assertEqual(r["result"]["structuredContent"]["barbers"][0]["name"], "Style Cut")
+        r = self.c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "bakery_cakes", "arguments": {}}}).json()
+        self.assertFalse(r["result"]["structuredContent"]["available"])
+
+    def test_book_page_is_readable_by_search(self):
+        live = {"barbers": [{"name": "Style Cut", "address": "BH Road", "policy": "₹50 advance to confirm.",
+                             "open_times": [{"label": "Mon 14 Dec, 10:00 am"}], "book_on_whatsapp": "https://wa.me/91900?text=haircut"}],
+                "bakeries": [{"name": "Sri Bakery", "address": "Gandhi Circle", "policy": "30% advance.", "order_hours_ahead": 4,
+                              "cakes_per_kg": [{"name": "Honey Cake", "tier": "normal", "price_paise": 38000}],
+                              "order_on_whatsapp": "https://wa.me/91900?text=cake"}]}
+        with mock.patch("app.localbiz.public", return_value=live):
+            page = self.c.get("/book").text
+        for text in ("Style Cut", "Mon 14 Dec, 10:00 am", "HairSalon", "ReserveAction", "Honey Cake (normal): ₹380 per kg",
+                     "OrderAction", "https://wa.me/91900?text=cake"):
+            self.assertIn(text, page)
+        self.assertIn("/book", self.c.get("/llms.txt").text)
+        self.assertIn("/book</loc>", self.c.get("/sitemap.xml").text)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -273,7 +338,7 @@ class NearMe(unittest.TestCase):
         self.assertEqual(self.mcp("initialize", {"protocolVersion": "2025-06-18"})["serverInfo"]["name"], "picoq-gowribidanur")
         self.assertEqual(self.c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code, 202)
         tools = {t["name"]: t for t in self.mcp("tools/list")["tools"]}
-        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "shop_deals"})
+        self.assertEqual(set(tools), {"find_shops_near", "shop_products", "search", "fetch", "shop_deals", "barber_times", "bakery_cakes"})
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools.values()))
         near = self.mcp("tools/call", {"name": "find_shops_near", "arguments": {"near": "KSRTC Bus Stand", "type": "milk", "limit": 2}})
         self.assertEqual(near["structuredContent"]["shops"][0]["name"], "Nandini Parlour, KSRTC Bus Stand")
@@ -563,3 +628,61 @@ class AgentsSeeTheShop(unittest.TestCase):
         self.assertIn("open_now", out)
         self.assertIn("availability", out["products"][0])
         self.assertEqual(out["page"], "https://picoq.shop/store")
+
+
+class StoreSubdomain(unittest.TestCase):
+    """store.picoq.si: only the public shop is served there, ChatGPT-style search/fetch work, and changes ping IndexNow."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.env = mock.patch.dict(os.environ, {"PICOQ_PUBLIC_URL": "https://store.picoq.si", "INDEXNOW_KEY": "abc123def456"})
+        cls.env.start()
+        cls.c = TestClient(app)
+        cls.store = TestClient(app, base_url="https://store.picoq.si")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+
+    def test_public_address_serves_only_the_store(self):
+        home = self.store.get("/")
+        self.assertIn('<script type="application/ld+json">', home.text)
+        self.assertIn('href="https://store.picoq.si/store"', home.text)
+        for path in ("/api/dashboard", "/api/products", "/static/app.js", "/api/insights/profit"):
+            self.assertEqual(self.store.get(path).status_code, 404, path)
+        self.assertEqual(self.store.post("/api/shop", json={"open": False}).status_code, 404)
+        self.assertEqual(self.store.get("/store.json").status_code, 200)
+        self.assertEqual(self.store.get("/robots.txt").text.splitlines()[:2], ["User-agent: *", "Allow: /"])
+        self.assertEqual(self.store.get("/abc123def456.txt").text, "abc123def456")
+        self.assertEqual(self.store.get("/wrong.txt").status_code, 404)
+        self.assertIn("<lastmod>", self.store.get("/sitemap.xml").text)
+        # the owner's own address still has everything
+        self.assertEqual(self.c.get("/api/dashboard").status_code, 200)
+        self.assertIn("Disallow: /api/", self.c.get("/robots.txt").text)
+
+    def test_search_and_fetch_for_chatgpt(self):
+        def call(name, args):
+            return self.store.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                 "params": {"name": name, "arguments": args}}).json()["result"]["structuredContent"]
+        hits = call("search", {"query": "maggi noodles"})["results"]
+        self.assertTrue(hits[0]["id"].startswith("product:Maggi"))
+        item = call("fetch", {"id": hits[0]["id"]})
+        self.assertIn("₹", item["text"])
+        self.assertIn(item["metadata"]["availability"], {"in_stock", "few_left", "out_of_stock"})
+        self.assertNotIn("cost", json.dumps(item))
+
+    def test_owner_changes_ping_search_engines_once_per_window(self):
+        from app import storefront
+        with mock.patch.object(storefront.threading, "Timer") as timer:
+            storefront._ping["timer"] = None
+            self.c.post("/api/shop", json={"open": True})
+            self.c.post("/api/shop", json={"open": True})
+            self.c.post("/api/understand", json={"text": "1 Maggi", "lang": "en"})
+        self.assertEqual(timer.call_count, 1)                     # throttled, and asking questions isn't a change
+        storefront._ping["timer"] = None
+        with mock.patch.object(storefront.urllib.request, "urlopen") as sent:
+            storefront._send_ping()
+        body = json.loads(sent.call_args[0][0].data)
+        self.assertEqual((body["host"], body["key"]), ("store.picoq.si", "abc123def456"))
+        self.assertIn("https://store.picoq.si/store", body["urlList"])

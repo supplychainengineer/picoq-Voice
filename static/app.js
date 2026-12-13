@@ -2,7 +2,10 @@
 const $ = (id) => document.getElementById(id);
 const feed = $("feed");
 const BCP = { kn: "kn-IN", te: "te-IN", hi: "hi-IN", en: "en-IN", "": "en-IN" };
-const EXAMPLES = [
+// Which of the demo's three businesses this page is (app/stores.py): kirana, barber or bakery
+let store = "kirana";
+try { store = localStorage.getItem("picoq-store") || "kirana"; } catch (e) { /* storage blocked */ }
+let EXAMPLES = [
   ["Record a sale", "eradu Colgate ondu Lux 475 UPI"],
   ["Add stock", "Received 20 Colgate at 82 each"],
   ["Ask about profit", "What made me the most money this month?"],
@@ -27,6 +30,7 @@ const rs = (n) => "₹" + number.format(n);
 
 async function api(path, body, form) {
   const opts = form ? { method: "POST", body: form } : body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  opts.headers = { ...(opts.headers || {}), "X-Picoq-Store": store };
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -931,7 +935,10 @@ for (const [index, button] of languageButtons.entries()) {
 setLanguage(languageButtons.find((button) => button.dataset.lang === listenLang) || languageButtons[0]);
 
 const QUESTIONS = { profit: "What made me the most money this month?", stuck: "What's stuck?", reorder: "What should I reorder?", today: "How much did I sell today?" };
-$("examples").innerHTML = EXAMPLES.map(([label, text]) => `<button type="button" data-say="${esc(text)}" title="${esc(text)}">${esc(label)}</button>`).join("");
+function renderExamples() {
+  $("examples").innerHTML = EXAMPLES.map(([label, text]) => `<button type="button" data-say="${esc(text)}" title="${esc(text)}">${esc(label)}</button>`).join("");
+}
+renderExamples();
 document.addEventListener("click", (e) => {
   const button = e.target.closest("button[data-say], button[data-ask]");
   if (button) heard(button.dataset.say || QUESTIONS[button.dataset.ask]);
@@ -1098,6 +1105,7 @@ async function loadShop() {
     const s = await api("/api/shop");
     renderShop(s.open);
     if (s.name) $("shop-name").textContent = s.name;
+    if (s.page) { $("store-link").href = s.page; $("store-link").textContent = s.page.replace(/^https?:\/\//, ""); }
   } catch { /* keeps the last state shown */ }
 }
 shopButton.addEventListener("click", async () => {
@@ -1121,4 +1129,56 @@ loadShop();
     $("keys").textContent = `Speech: ${keys.sarvam ? "Sarvam AI" : Recognition ? "browser" : "unsupported in this browser"} · Bill photos: ${keys.anthropic ? "enabled" : "key not set"}`;
   } catch (e) { $("keys").textContent = "Server not reachable."; }
   flush();
+})();
+
+// --- the demo's three businesses ------------------------------------------------------------------------------------
+document.querySelectorAll("#store-switch [data-store]").forEach((b) => {
+  b.setAttribute("aria-pressed", String(b.dataset.store === store));
+  b.addEventListener("click", () => {
+    if (b.dataset.store === store) return;
+    try { localStorage.setItem("picoq-store", b.dataset.store); } catch (e) { /* storage blocked */ }
+    location.reload();   // every panel, chart and conversation starts fresh for the other shop
+  });
+});
+
+function renderOnline(o, kind) {
+  const panel = $("online");
+  panel.hidden = !o;
+  if (!o) return;
+  $("online-title").textContent = kind === "bakery" ? "Cake orders on WhatsApp" : "Slot bookings on WhatsApp";
+  $("online-sub").textContent = kind === "bakery"
+    ? "Customers order a cake and pay an advance; the bakery starts once it's paid."
+    : "Customers pick a time and pay an advance; the barber hears once it's paid.";
+  $("online-policy").innerHTML = o.policy.map((line) => `<li>${esc(line)}</li>`).join("");
+  let live = "";
+  if (o.open_times.length) live = `<h3>Open times at ${esc(o.shop)}</h3><div class="online-chips">${o.open_times.map((t) => `<span>${esc(t)}</span>`).join("")}</div>`;
+  else if (o.cakes.length) live = `<h3>Cakes at ${esc(o.shop)} (per kg)</h3><div class="online-chips">${o.cakes.map((c) => `<span>${esc(c.name)} ${rs(c.price_per_kg)}</span>`).join("")}</div>`;
+  else live = `<h3>How it works</h3><p>${kind === "bakery"
+    ? "Customer types <b>cake</b> on WhatsApp → picks flavour and size → bakery taps Accept → customer pays the advance → bakery is told to start."
+    : "Customer types <b>haircut</b> on WhatsApp → taps a time → pays the advance → the barber gets the booking."}</p>`;
+  $("online-live").innerHTML = live;
+  const book = $("online-book");
+  book.hidden = !o.book_url;
+  if (o.book_url) book.href = o.book_url;
+  $("online-note").textContent = o.live ? "Live from Picoq Local. AI assistants see the same times and prices." : "Sample policy. Each shop sets its own.";
+}
+
+(async () => {
+  try {
+    const s = await api("/api/stores");
+    store = s.current;
+    document.querySelectorAll("#store-switch [data-store]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.store === store)));
+    $("shop-name").textContent = s.name;
+    $("side-shop-name").textContent = s.name;
+    $("brand-tagline").textContent = s.tagline;
+    document.title = `Picoq · ${s.name}`;
+    EXAMPLES = s.examples;
+    renderExamples();
+    $("text").placeholder = s.placeholder;
+    const scene = $("shop-scene");
+    scene.dataset.store = s.key || store;
+    if (store !== "kirana") scene.dataset.emoji = s.emoji; else delete scene.dataset.emoji;
+    renderOnline(s.online, s.kind);
+    if (store !== "kirana") $("shop-open-note").textContent = `Tap to change. AI assistants see ${s.kind === "bakery" ? "the cake prices" : "the open times"} and booking policy through Picoq's connector.`;
+  } catch { /* the kirana page stays as it is */ }
 })();

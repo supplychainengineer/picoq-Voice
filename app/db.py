@@ -7,6 +7,7 @@ import os
 import random
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -65,8 +66,18 @@ SAMPLE = [
 ]
 
 
-def path() -> str:
-    return os.environ.get("PICOQ_DB", "data/picoq.db")
+# Which demo business this request is for (app/stores.py); set per request from the X-Picoq-Store header
+STORE: ContextVar[str] = ContextVar("store", default="kirana")
+
+
+def path(store: str | None = None) -> str:
+    """The kirana's book is PICOQ_DB itself (so an existing shop keeps its data); the others sit beside it."""
+    base = os.environ.get("PICOQ_DB", "data/picoq.db")
+    key = store or STORE.get()
+    if key == "kirana":
+        return base
+    root, ext = os.path.splitext(base)
+    return f"{root}-{key}{ext or '.db'}"
 
 
 def now() -> datetime:
@@ -88,6 +99,16 @@ def connect():
 
 
 def init(seed: bool = True) -> None:
+    from . import stores
+    for key in stores.STORES:
+        token = STORE.set(key)
+        try:
+            _init_one(seed, stores.sample(key))
+        finally:
+            STORE.reset(token)
+
+
+def _init_one(seed: bool, sample: list) -> None:
     with connect() as con:
         con.executescript(SCHEMA)
         cols = {r["name"] for r in con.execute("PRAGMA table_info(entries)")}
@@ -95,14 +116,14 @@ def init(seed: bool = True) -> None:
             con.execute("ALTER TABLE entries ADD COLUMN client_id TEXT")
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL")
         if seed and not con.execute("SELECT 1 FROM products LIMIT 1").fetchone():
-            fill_sample(con)
+            fill_sample(con, sample=sample)
 
 
-def fill_sample(con, days: int = 60) -> None:
+def fill_sample(con, days: int = 60, sample: list | None = None) -> None:
     """The sample shop and its last 60 days of sales (same every time: fixed random seed)."""
     rnd = random.Random(42)
     rates = {}
-    for name, cat, cost, price, mrp, stock, per_day, aliases in SAMPLE:
+    for name, cat, cost, price, mrp, stock, per_day, aliases in (sample or SAMPLE):
         pid = con.execute("INSERT INTO products(name,category,cost,price,mrp,stock) VALUES(?,?,?,?,?,?)",
                           (name, cat, cost, price, mrp, stock)).lastrowid
         words = {name.casefold(), *[a.strip().casefold() for a in aliases.split("|") if a.strip()]}

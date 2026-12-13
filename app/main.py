@@ -3,12 +3,12 @@ import os
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, db, insights, keys, lang, nearby, parse, storefront
+from . import agent, db, insights, keys, lang, localbiz, nearby, parse, storefront, stores
 
 
 def _load_env_file(path: Path) -> None:
@@ -33,6 +33,35 @@ app = FastAPI(title="Picoq voice")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(agent.router)        # /mcp: the connector for AI assistants
 app.include_router(storefront.router)   # /store, /store.json, /llms.txt: the shop as AI agents and AI search see it
+
+
+@app.middleware("http")
+async def which_store(request: Request, call_next):
+    """The demo has three businesses (app/stores.py); the page says which one with the X-Picoq-Store header."""
+    key = request.headers.get("x-picoq-store") or request.query_params.get("store") or stores.DEFAULT
+    token = db.STORE.set(key if key in stores.STORES else stores.DEFAULT)
+    try:
+        return await call_next(request)
+    finally:
+        db.STORE.reset(token)
+
+
+@app.middleware("http")
+async def public_face(request: Request, call_next):
+    """On the store's public address only the public pages are served ("/" is the store). Changes made through the
+    owner's API let search engines know the shop's stock changed."""
+    if storefront.is_public_host(request):
+        if not storefront.allowed_on_public_host(request.url.path):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        if request.url.path == "/":
+            return storefront.store_page()
+        return await call_next(request)
+    response = await call_next(request)
+    if request.method == "POST" and request.url.path.startswith("/api/") and response.status_code < 400 \
+            and request.url.path not in ("/api/understand", "/api/stt", "/api/tts", "/api/bill", "/api/learn") \
+            and db.STORE.get() == stores.DEFAULT:   # the public store page is the kirana's
+        storefront.changed()
+    return response
 
 
 @app.on_event("startup")
@@ -77,7 +106,24 @@ def shop_state():
     with db.connect() as con:
         row = con.execute("SELECT value, at FROM settings WHERE key='open'").fetchone()
     return {"open": row is None or row["value"] == "1", "at": row["at"] if row else None,
-            "name": nearby.own_shop()[0], "place": "Gowribidanur"}
+            "name": _shop_name(), "place": "Gowribidanur", "page": f"{storefront.public_url()}/store"}
+
+
+def _shop_name() -> str:
+    key = db.STORE.get()
+    return nearby.own_shop()[0] if key == stores.DEFAULT else stores.STORES[key]["name"]
+
+
+@app.get("/api/stores")
+def list_stores():
+    """The demo's businesses for the switcher, and for a barber / bakery what customers can book online."""
+    key = db.STORE.get()
+    cur = stores.STORES[key]
+    return {"current": key,
+            "stores": [{"key": k, "name": nearby.own_shop()[0] if k == stores.DEFAULT else v["name"], "emoji": v["emoji"],
+                        "kind": v["kind"], "tagline": v["tagline"]} for k, v in stores.STORES.items()],
+            "name": _shop_name(), "tagline": cur["tagline"], "emoji": cur["emoji"], "kind": cur["kind"],
+            "examples": cur["examples"], "placeholder": cur["placeholder"], "online": localbiz.online(cur["kind"])}
 
 
 @app.post("/api/shop")
