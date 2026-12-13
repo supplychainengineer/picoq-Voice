@@ -118,22 +118,35 @@ const voiceFor = (code) => {
 let toldNoVoice = {};
 let currentUtterance = null;   // kept so Chrome doesn't drop it half-way
 
-let currentAudio = null, hush = 0;
+let currentAudio = null, hush = 0, speechSeq = 0, speechTimer = 0;
+// Only one voice at a time: whatever is playing (Sarvam audio or the browser's voice) stops before anything new starts.
+function stopSpeaking() {
+  clearTimeout(speechTimer);
+  const a = currentAudio, u = currentUtterance;
+  currentAudio = null; currentUtterance = null;
+  if (a) { a.onended = a.onerror = null; try { a.pause(); } catch {} }
+  try { window.speechSynthesis?.cancel(); } catch {}
+  if (a || u || speaking) speakingNow(false);
+}
 async function speak(text, lang, textEn = "") {
   if (!text || listening || hush) return;      // a listening session is never interrupted, and never hears Picoq
+  const my = ++speechSeq;                     // a newer reply wins: an older one still loading is dropped
+  stopSpeaking();
   lastSaid = String(text).slice(0, 400);
   if (keys.sarvam) {
     try {
       const { audio } = await api("/api/tts", { text, lang });
-      if (audio && !listening) {
+      if (my !== speechSeq || listening) return;
+      if (audio) {
         const a = new Audio("data:audio/wav;base64," + audio);
         currentAudio = a;
+        a.onended = a.onerror = () => { if (currentAudio === a) { currentAudio = null; speakingNow(false); } };
         speakingNow(true);
-        a.onended = a.onerror = () => { speakingNow(false); if (currentAudio === a) currentAudio = null; };
-        return await a.play();
+        try { return await a.play(); }
+        catch (e) { if (currentAudio === a) { currentAudio = null; speakingNow(false); } throw e; }   // blocked: the browser's voice says it instead
       }
-      if (listening) return;
     } catch (e) { /* fall back to the browser's voice */ }
+    if (my !== speechSeq || listening) return;
   }
   if (!("speechSynthesis" in window)) return;
   if (!voices.length) loadVoices();
@@ -150,11 +163,11 @@ async function speak(text, lang, textEn = "") {
   const u = new SpeechSynthesisUtterance(say);
   u.lang = voice?.lang || BCP[code] || "en-IN";
   if (voice) u.voice = voice;
-  u.onstart = () => speakingNow(true);
-  u.onend = u.onerror = () => { speakingNow(false); currentUtterance = null; };
+  u.onstart = () => { if (currentUtterance === u) speakingNow(true); };
+  u.onend = u.onerror = () => { if (currentUtterance === u) { currentUtterance = null; speakingNow(false); } };
   currentUtterance = u;
   speechSynthesis.cancel();
-  setTimeout(() => { if (!listening) speechSynthesis.speak(u); }, 120);   // Chrome can swallow speech started right after cancel()
+  speechTimer = setTimeout(() => { if (my === speechSeq && !listening) speechSynthesis.speak(u); }, 120);   // Chrome can swallow speech started right after cancel()
 }
 
 // --- what was heard -> a card ----------------------------------------------------------------------------------------
@@ -866,8 +879,7 @@ async function startListening() {
   if (!useSarvam && !Recognition) { micProblem = "unsupported"; return renderMic(); }
   listening = true;
   capturing = false;
-  window.speechSynthesis?.cancel();          // Picoq goes quiet before the mic opens, so it never hears itself
-  if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; speakingNow(false); }
+  speechSeq++; stopSpeaking();               // Picoq goes quiet before the mic opens, so it never hears itself
   startSession();
   renderMic();
   try {
