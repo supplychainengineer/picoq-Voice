@@ -1099,10 +1099,10 @@ async function refreshDashboard() {
     renderStock(data.areas ? data.areas.inventory.low_list : data.low_stock, data.stock_updated);
     if (data.areas) renderAreas(data);
     dashboardLoaded = true;
-    setConnection("Online", true);
+    setConnection("Synced", true);
   } catch {
     if (request !== dashboardRequest) return;
-    setConnection(navigator.onLine ? "Unavailable" : "Offline", false);
+    setConnection(navigator.onLine ? "Can't reach Picoq" : "No internet", false);
     if (!dashboardLoaded) {
       for (const id of ["revenue", "bills", "items", "profit"]) {
         $(`trend-${id}`).textContent = "Unavailable";
