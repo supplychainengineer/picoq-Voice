@@ -707,7 +707,7 @@ let micBusy = "", capturing = false, micProblem = "", micErrorText = "", micLate
 const MIC_TEXT = {
   off: ["i-mic-off", "Microphone off", "Tap the yellow button and talk, or type below."],
   starting: ["i-mic", "Starting microphone…", "If your browser asks, allow the microphone."],
-  listening: ["i-mic", "Listening", "Pause for two seconds for a reply, or tap to finish."],
+  listening: ["i-mic", "Listening", "Pause for a moment for a reply, or tap to finish."],
   counter: ["i-mic", "Listening for sales", "Each sale waits for you to confirm it."],
   paused: ["i-mic", "Paused while Picoq speaks", "Listening comes back when it finishes."],
   blocked: ["i-alert", "Microphone blocked", "Tap the lock by the web address, set Microphone to Allow, then tap Try again."],
@@ -766,8 +766,8 @@ function micFail(kind, text = "") {
   renderMic();
 }
 // Only the main mic ends a turn on silence. Counter mode stays on.
-const TURN_PAUSE_MS = 2000;
-const PIECE_PAUSE_MS = 1200;
+const TURN_PAUSE_MS = 1400;
+const PIECE_PAUSE_MS = 800;
 function finishAfterPause(s, delay = TURN_PAUSE_MS) {
   if (!s || s !== session || !listening || s.closing) return;
   clearTimeout(s.pauseTimer);
@@ -996,7 +996,7 @@ async function endSession() {
   // the browser hands over the last sentence just after the mic stops, and the speech service may still be busy
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = Date.now() + 32000;
-  await wait(900);
+  await wait(s.stt ? 150 : 350);                  // the last piece is already with the speech service: no need to sit and wait
   while ((s.inflight.size || s.stt) && Date.now() < until) await wait(150);
   if (session === s) session = null;
   renderSessionList();
