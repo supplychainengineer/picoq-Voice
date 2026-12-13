@@ -118,13 +118,17 @@ const voiceFor = (code) => {
 let toldNoVoice = {};
 let currentUtterance = null;   // kept so Chrome doesn't drop it half-way
 
-let currentAudio = null, hush = 0;
+let currentAudio = null, hush = 0, ttsLoading = 0;
+// Hands-free: once the owner taps the mic on, it comes back after every reply, until they tap it off.
+let handsFree = false;
 async function speak(text, lang, textEn = "") {
   if (!text || listening || hush) return;      // a listening session is never interrupted, and never hears Picoq
   lastSaid = String(text).slice(0, 400);
   if (keys.sarvam) {
     try {
-      const { audio } = await api("/api/tts", { text, lang });
+      ttsLoading += 1;
+      let audio;
+      try { ({ audio } = await api("/api/tts", { text, lang })); } finally { ttsLoading -= 1; }
       if (audio && !listening) {
         const a = new Audio("data:audio/wav;base64," + audio);
         currentAudio = a;
@@ -707,7 +711,7 @@ let micBusy = "", capturing = false, micProblem = "", micErrorText = "", micLate
 const MIC_TEXT = {
   off: ["i-mic-off", "Microphone off", "Tap the yellow button and talk, or type below."],
   starting: ["i-mic", "Starting microphone…", "If your browser asks, allow the microphone."],
-  listening: ["i-mic", "Listening", "Pause for a moment for a reply, or tap to finish."],
+  listening: ["i-mic", "Listening", "Pause for a moment for a reply. The mic stays on: tap to turn it off."],
   counter: ["i-mic", "Listening for sales", "Each sale waits for you to confirm it."],
   paused: ["i-mic", "Paused while Picoq speaks", "Listening comes back when it finishes."],
   blocked: ["i-alert", "Microphone blocked", "Tap the lock by the web address, set Microphone to Allow, then tap Try again."],
@@ -759,6 +763,7 @@ function renderMic() {
 // after a pause Chrome ends and restarts recognition: hold the label for a moment so it doesn't flicker
 function renderMicSoon() { clearTimeout(micLater); micLater = setTimeout(renderMic, 900); }
 function micFail(kind, text = "") {
+  handsFree = false;
   stopListening();
   stopCounter();
   micProblem = kind;
@@ -931,7 +936,16 @@ function stopListening(force = false) {
   if (rec) { const r = rec; rec = null; try { r.stop(); } catch {} }
   if (media) { media.stop(force); media = null; }
   renderMic();
-  if (session && !session.closing) endSession();
+  if (session && !session.closing) endSession().finally(resumeHandsFree);
+}
+
+async function resumeHandsFree() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(400);                                 // a reply may be about to start
+  const until = Date.now() + 30000;
+  while ((speaking || currentAudio || ttsLoading) && Date.now() < until) await wait(150);   // never hear Picoq itself
+  await wait(250);
+  if (handsFree && !listening && !counterRec && !micProblem) startListening();
 }
 
 // --- one listening session -------------------------------------------------------------------------------------------
@@ -1011,6 +1025,7 @@ async function endSession() {
   const code = got.find((p) => p.lang)?.lang || s.lang;
   // what was said for the shop opens the results (talk that was dropped isn't written out on screen)
   const kept = got.filter((p) => p.lines?.length || p.question || p.control).map((p) => p.heard);
+  if (handsFree && !kept.length && !s.lost) return;   // hands-free and nothing said: keep listening quietly
   if (lines.length || !questions.length) me(kept.length ? kept.join(" · ") : "Listening session", !kept.length);
   if (lines.length) {
     orderCard(lines, { lang: code, lost: s.lost, payment: got.map((p) => p.payment).filter(Boolean).pop() || "",
@@ -1241,9 +1256,10 @@ function coinFlip() {
   }
 }
 mic.addEventListener("click", () => {
-  const starting = !(listening || counterRec);
+  const starting = !(listening || counterRec || handsFree);   // hands-free between turns still counts as on
   coinStrike(starting);
   if (starting) coinFlip();
+  handsFree = starting;
   return starting ? startListening() : (stopListening(true), stopCounter());
 });
 
@@ -1277,6 +1293,7 @@ function stopCounter() {
 $("counter").addEventListener("change", (e) => {
   if (!e.target.checked) return stopCounter();
   if (!Recognition) { stopCounter(); return toast("Counter listening needs Chrome."); }
+  handsFree = false;
   stopListening();
   micProblem = "";
   if (!navigator.onLine) { stopCounter(); micProblem = "offline"; return renderMic(); }
