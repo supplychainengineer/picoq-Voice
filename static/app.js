@@ -835,11 +835,22 @@ function browserRec(mode) {
 // With SARVAM_API_KEY: record, cut at each pause (1.2 s of quiet after speech), and send each piece for text.
 async function sarvamListen() {
   const turn = session;
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  // Start Web Audio during the tap, before waiting for mic permission.
   const ctx = new AudioContext(), an = ctx.createAnalyser();
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) { ctx.close(); throw err; }
+  const release = () => { stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
+  if (!listening || session !== turn) { release(); return; }
   ctx.createMediaStreamSource(stream).connect(an);
   an.fftSize = 1024;
-  const buf = new Uint8Array(an.fftSize);
+  const buf = new Float32Array(an.fftSize);
+  let floor = 0.0005, manual = false;
+  const deadline = setTimeout(() => {
+    if (listening && session === turn) stopListening(true);
+  }, 15000);
   let recorder = null, chunks = [], voiced = false, quietSince = 0;
   const startPiece = () => {
     chunks = []; voiced = false; quietSince = 0;
@@ -852,27 +863,32 @@ async function sarvamListen() {
     const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
     const wasVoiced = voiced;
     if (listening && turn === session) startPiece();
-    if (turn !== session || !wasVoiced || blob.size < 2000) return;
+    if (turn !== session || !blob.size || (!wasVoiced && !manual)) return;
     live("…");
     const form = new FormData(); form.append("audio", blob, "speech.webm"); form.append("lang_code", listenLang);
     const s = session;
     if (s) s.stt += 1;
     try {
       const result = await api("/api/stt", null, form);
-      live("");
       if (turn !== session) return;
+      live(listening ? result.text || "No speech detected" : "");
       if (result.text) heard(result.text, 0.9, s ? "session" : "talk", result.lang || listenLang);
     } catch {
+      if (turn !== session) return;
+      toast("Transcription failed. Check your connection and try again.");
       live("");
       if (s) s.lost += 1;                    // said during the session: counted in the read-back, not shouted now
       else toast("Speech service unavailable. Try again or type your entry.");
     } finally { if (s) s.stt -= 1; }
   };
   const tick = () => {
-    if (!listening) return;
-    an.getByteTimeDomainData(buf);
-    let sum = 0; for (const v of buf) sum += (v - 128) ** 2;
-    const loud = Math.sqrt(sum / buf.length) > 6 && !speaking && !currentAudio;
+    if (!listening || session !== turn) return;
+    an.getFloatTimeDomainData(buf);
+    let sum = 0; for (const v of buf) sum += v * v;
+    const level = Math.sqrt(sum / buf.length);
+    // Follow steady background noise slowly and recover quickly in quiet rooms.
+    floor += (level - floor) * (level < floor ? 0.2 : 0.008);
+    const loud = level > Math.max(0.0015, floor * 2.5) && !speaking && !currentAudio;
     const now = performance.now();
     if (loud) { clearTimeout(turn.pauseTimer); voiced = true; quietSince = 0; live("Listening…"); }
     else if (voiced) {
@@ -884,8 +900,14 @@ async function sarvamListen() {
     }
     requestAnimationFrame(tick);
   };
+  media = { stop: (force) => {
+    clearTimeout(deadline);
+    // A second tap can submit quiet speech even when the detector missed it.
+    manual = force && !turn.next && !turn.stt;
+    try { if (recorder?.state === "recording") recorder.stop(); } catch {}
+    release();
+  } };
   startPiece(); tick();
-  media = { stop: () => { try { if (recorder.state === "recording") recorder.stop(); } catch {} stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
 }
 
 async function startListening() {
@@ -913,13 +935,13 @@ async function startListening() {
   }
 }
 
-function stopListening() {
+function stopListening(force = false) {
   clearTimeout(session?.pauseTimer);
   listening = false;
   if (!counterRec) capturing = false;
   live("");
   if (rec) { const r = rec; rec = null; try { r.stop(); } catch {} }
-  if (media) { media.stop(); media = null; }
+  if (media) { media.stop(force); media = null; }
   renderMic();
   if (session && !session.closing) endSession();
 }
@@ -985,7 +1007,7 @@ async function endSession() {
   s.closing = true;
   // the browser hands over the last sentence just after the mic stops, and the speech service may still be busy
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = Date.now() + 8000;
+  const until = Date.now() + 32000;
   await wait(900);
   while ((s.inflight.size || s.stt) && Date.now() < until) await wait(150);
   if (session === s) session = null;
@@ -1234,7 +1256,7 @@ mic.addEventListener("click", () => {
   const starting = !(listening || counterRec);
   coinStrike(starting);
   if (starting) coinFlip();
-  return starting ? startListening() : (stopListening(), stopCounter());
+  return starting ? startListening() : (stopListening(true), stopCounter());
 });
 
 // if the microphone permission is taken away while listening, stop and say so
