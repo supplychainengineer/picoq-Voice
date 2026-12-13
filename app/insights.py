@@ -249,3 +249,76 @@ def best(con, code: str) -> dict:
     return {"reply": reply, "columns": ["name", "qty", "sales", "profit"],
             "table": [{"name": names[r["pid"]], "qty": r["qty"], "sales": round(r["sales"]), "profit": round(r["profit"])}
                       for r in rows[:5]]}
+
+
+# --- the four things an owner looks after: sales today, stock, how busy the shop is, what to buy -----------------------
+OPEN_HOURS = range(8, 21)   # 8 am to 9 pm: the hours shown on the busy-hours chart
+
+
+def occupancy(con, capacity: dict | None = None) -> dict:
+    """How busy each hour is: today against a typical day of the last 4 weeks.
+
+    A barber counts services against the chairs (capacity: chairs x services an hour per chair); a shop counts bills.
+    """
+    today = db.now().date()
+    since = (today - timedelta(days=28)).isoformat()
+    rows = con.execute("""
+        SELECT substr(e.at, 1, 10) AS day, CAST(substr(e.at, 12, 2) AS INTEGER) AS hr, COUNT(DISTINCT e.id) AS bills,
+               COALESCE(SUM(CASE WHEN p.category = 'service' THEN l.qty END), 0) AS services
+        FROM entries e JOIN lines l ON l.entry_id = e.id JOIN products p ON p.id = l.product_id
+        WHERE e.kind = 'sale' AND e.undone = 0 AND e.at >= ? GROUP BY day, hr
+    """, (since,)).fetchall()
+    unit = "services" if capacity else "bills"
+    past, now_, days = {}, {}, set()
+    for r in rows:
+        if r["day"] == today.isoformat():
+            now_[r["hr"]] = now_.get(r["hr"], 0) + r[unit]
+        else:
+            days.add(r["day"])
+            past[r["hr"]] = past.get(r["hr"], 0) + r[unit]
+    n = max(1, len(days))
+    hours = [{"hour": h, "typical": round(past.get(h, 0) / n, 1), "today": now_.get(h, 0)} for h in OPEN_HOURS]
+    busy = max(hours, key=lambda h: h["typical"])
+    quiet = min(hours, key=lambda h: h["typical"])
+    out = {"unit": unit, "hours": hours, "peak": busy["hour"] if busy["typical"] else None,
+           "quiet": quiet["hour"] if busy["typical"] else None,
+           "typical_day": round(sum(h["typical"] for h in hours)), "today": sum(now_.values())}
+    if capacity:
+        per_hour = capacity["chairs"] * capacity["per_chair_hour"]
+        out.update(per_hour=per_hour, per_day=per_hour * len(OPEN_HOURS), chairs=capacity["chairs"],
+                   typical_pct=round(out["typical_day"] / (per_hour * len(OPEN_HOURS)) * 100),
+                   today_pct=round(out["today"] / (per_hour * len(OPEN_HOURS)) * 100))
+    return out
+
+
+def inventory(con) -> dict:
+    """What's on the shelf: items, the money in them at cost, what's running low and what isn't moving."""
+    goods = [p for p in db.products(con) if p["category"] != "service"]
+    low = reorder(con, "en")["table"]
+    still = stuck(con, "en")
+    return {"items": len(goods), "value": round(sum(max(0, p["stock"]) * p["cost"] for p in goods)),
+            "low": len(low), "stuck": len(still["table"]), "locked": still.get("total_locked", 0),
+            "low_list": [{"name": r["name"], "stock": r["stock"], "days_left": r["days_left"]}
+                         for r in sorted(low, key=lambda r: r["days_left"])[:6]]}
+
+
+def sourcing(con) -> dict:
+    """What to buy next (14 days of stock for what earns and runs low), what it costs, and the last deliveries."""
+    cost = {p["name"]: p["cost"] for p in db.products(con)}
+    buy = [{"name": r["name"], "qty": r["order"], "days_left": r["days_left"], "cost": round(r["order"] * cost[r["name"]])}
+           for r in reorder(con, "en")["table"]]
+    rows = con.execute("""
+        SELECT e.id, e.at, e.total, l.qty, p.name FROM entries e
+        JOIN lines l ON l.entry_id = e.id JOIN products p ON p.id = l.product_id
+        WHERE e.id IN (SELECT id FROM entries WHERE kind = 'stock_in' AND undone = 0 ORDER BY at DESC, id DESC LIMIT 3)
+        ORDER BY e.at DESC, e.id DESC, l.id
+    """).fetchall()
+    got = {}
+    for r in rows:
+        d = got.setdefault(r["id"], {"at": r["at"], "total": r["total"], "items": []})
+        d["items"].append({"name": r["name"], "qty": r["qty"]})
+    return {"buy": buy, "total": sum(b["cost"] for b in buy), "deliveries": list(got.values())}
+
+
+def areas(con, capacity: dict | None = None) -> dict:
+    return {"occupancy": occupancy(con, capacity), "inventory": inventory(con), "sourcing": sourcing(con)}

@@ -137,6 +137,18 @@ class Understanding(unittest.TestCase):
         self.assertEqual(d["name"], "Head & Shoulders 340ml")
         self.assertGreaterEqual(d["price"], 380 * 1.05)
 
+    def test_dashboard_has_the_four_areas(self):
+        a = self.client.get("/api/dashboard").json()["areas"]
+        occ = a["occupancy"]
+        self.assertEqual(occ["unit"], "bills")
+        self.assertEqual([h["hour"] for h in occ["hours"]], list(range(8, 21)))
+        self.assertIsNotNone(occ["peak"])
+        self.assertGreater(a["inventory"]["items"], 0)
+        self.assertEqual(a["inventory"]["low"], len(a["sourcing"]["buy"]))
+        for b in a["sourcing"]["buy"]:
+            self.assertGreater(b["qty"], 0)
+        self.assertEqual(a["sourcing"]["total"], sum(b["cost"] for b in a["sourcing"]["buy"]))
+
     def test_dashboard_reflects_the_confirmed_sale_total_and_undo(self):
         before = self.client.get("/api/dashboard").json()
         draft = self.ask("do Colgate ek Lux total 455 cash")
@@ -178,6 +190,12 @@ class ThreeShops(unittest.TestCase):
 
     def ask(self, store, text):
         return self.c.post("/api/understand", json={"text": text}, headers={"X-Picoq-Store": store}).json()
+
+    def test_barber_occupancy_is_chairs_full(self):
+        occ = self.c.get("/api/dashboard", headers={"X-Picoq-Store": "barber"}).json()["areas"]["occupancy"]
+        self.assertEqual(occ["unit"], "services")
+        self.assertEqual(occ["per_day"], occ["per_hour"] * 13)
+        self.assertTrue(0 < occ["typical_pct"] <= 100)
 
     def test_each_shop_understands_its_own_words(self):
         r = self.ask("barber", "eradu cutting ondu shave 250 UPI")

@@ -18,7 +18,7 @@ BARBER = [
     ("Hair Colour", "service", 90, 250, None, 9999, 1.0, "hair colour|hair color|colour|dye|ಹೇರ್ ಕಲರ್|ಡೈ|హెయిర్ కలర్|डाई"),
     ("Set Wet Gel 100ml", "products", 65, 90, 99, 14, 0.5, "gel|set wet|hair gel|ಜೆಲ್|జెల్|जेल"),
     ("Beardo Beard Oil 30ml", "products", 180, 240, 299, 9, 0, "beard oil|beardo|ಬಿಯರ್ಡ್ ಆಯಿಲ್"),
-    ("Gillette Guard Razor", "products", 22, 30, 32, 40, 1.0, "razor|gillette|blade|ರೇಜರ್|బ్లేడ్|रेज़र"),
+    ("Gillette Guard Razor", "products", 22, 30, 32, 6, 1.0, "razor|gillette|blade|ರೇಜರ್|బ్లేడ్|रेज़र"),
 ]
 
 BAKERY = [
@@ -47,7 +47,9 @@ STORES = {
                             ["Ask about earnings", "What made me the most money this month?"]],
                "placeholder": "e.g. 1 haircut 1 beard, 160 UPI",
                # shown when Picoq Local isn't connected; the same numbers to set there for a real shop
-               "policy": {"advance_paise": 5000, "booking_fee_paise": 500, "cancel_fee_paise": 2000}},
+               "policy": {"advance_paise": 5000, "booking_fee_paise": 500, "cancel_fee_paise": 2000},
+               # chairs, and services a chair does in an hour: the busy-hours chart shows how full the chairs are
+               "capacity": {"chairs": 2, "per_chair_hour": 2}},
     "bakery": {"name": "Sample Bakery", "kind": "bakery", "emoji": "🎂", "tagline": "Voice for bakeries",
                "examples": [["Record a sale", "mooru puff eradu tea 90 cash"],
                             ["Add stock", "Received 40 puff at 9 each"],
