@@ -1061,7 +1061,8 @@ async function refreshDashboard() {
     renderTrend("profit", today.profit, previous.profit, rs, hasSales);
     renderChart(data.days);
     renderActivity(data.recent);
-    renderStock(data.low_stock, data.stock_updated);
+    renderStock(data.areas ? data.areas.inventory.low_list : data.low_stock, data.stock_updated);
+    if (data.areas) renderAreas(data);
     dashboardLoaded = true;
     setConnection("Online", true);
   } catch {
@@ -1078,6 +1079,92 @@ async function refreshDashboard() {
     }
   }
 }
+
+// --- the four areas: daily transactions, inventory, store insights (occupancy), sourcing ----------------------------
+const hourName = (h) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
+const hourSpan = (h) => `${h % 12 || 12}–${(h + 1) % 12 || 12} ${h + 1 < 12 ? "am" : "pm"}`;
+const plural = (n, one, many = one + "s") => `${number.format(n)} ${n === 1 ? one : many}`;
+const tile = (key, big, note) => { $(`tile-${key}`).textContent = big; $(`tile-${key}-note`).textContent = note; };
+
+function renderAreas(data) {
+  const { occupancy: occ, inventory: inv, sourcing: src } = data.areas;
+  const { today, previous } = data;
+  // daily transactions
+  tile("sales", rs(today.revenue), today.bills
+    ? `${plural(today.bills, "bill")} today · yesterday ${rs(previous.revenue)}`
+    : `No sales yet today · yesterday ${rs(previous.revenue)}`);
+  // inventory
+  tile("stock", inv.low ? `${number.format(inv.low)} running low` : "Stock is fine",
+    `${rs(inv.value)} on the shelf${inv.stuck ? ` · ${number.format(inv.stuck)} not moving` : ""}`);
+  $("stock-facts").innerHTML = [
+    ["Items on the shelf", number.format(inv.items), ""],
+    ["Stock value (at cost)", rs(inv.value), ""],
+    ["Running low", number.format(inv.low), inv.low ? "is-bad" : ""],
+    ["Not moving (3 weeks)", inv.stuck ? `${number.format(inv.stuck)} · ${rs(inv.locked)}` : "0", inv.stuck ? "is-bad" : ""],
+  ].map(([label, value, cls]) => `<div><span>${label}</span><strong class="${cls}">${value}</strong></div>`).join("");
+  // store insights: occupancy
+  const chairs = occ.unit === "services";
+  if (chairs) {
+    const pct = occ.today ? occ.today_pct : occ.typical_pct;
+    tile("insights", `${pct}% chairs full`, `${occ.today ? "Today so far" : "On a typical day"}${occ.peak != null ? ` · busiest ${hourName(occ.peak)}` : ""}`);
+  } else {
+    tile("insights", occ.peak != null ? `Rush ${hourSpan(occ.peak)}` : "Not enough sales yet",
+      occ.quiet != null ? `Quiet ${hourSpan(occ.quiet)} · about ${plural(occ.typical_day, "bill")} a day` : "Record sales to see busy hours");
+  }
+  $("busy-title").textContent = chairs ? "Chair occupancy" : "Occupancy: busy hours";
+  $("busy-sub").textContent = chairs
+    ? `${plural(occ.chairs, "chair")}, ${occ.per_hour} services an hour when full. A typical day uses ${occ.typical_pct}%.`
+    : "Bills each hour on a typical day (last 4 weeks), and today so far.";
+  const tips = [];
+  if (occ.peak != null) tips.push(`Busiest ${hourSpan(occ.peak)}: ${chairs ? "keep both chairs staffed" : "have change and stock ready"}`);
+  if (occ.quiet != null) tips.push(`Quietest ${hourSpan(occ.quiet)}: ${chairs ? "offer walk-in discounts" : "take deliveries then"}`);
+  if (chairs) tips.push(`Today: ${plural(occ.today, "service")} of ${occ.per_day}`);
+  $("busy-headline").innerHTML = tips.map((t) => `<span>${esc(t)}</span>`).join("");
+  const top = chairs ? occ.per_hour : Math.max(1, ...occ.hours.map((h) => Math.max(h.typical, h.today)));
+  const nowHour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  $("busy").innerHTML = occ.hours.map((h) => {
+    const pct = (v) => `${Math.min(100, v / top * 100)}%`;
+    const showToday = h.hour <= nowHour && occ.today > 0;
+    const label = `${hourName(h.hour)}: usually ${h.typical} ${occ.unit}${chairs ? ` (${Math.round(h.typical / top * 100)}% full)` : ""}${showToday ? `, today ${h.today}` : ""}`;
+    return `<li class="${h.hour === occ.peak ? "is-peak" : ""}" aria-label="${esc(label)}" title="${esc(label)}">
+      <div class="track" aria-hidden="true"><span class="bar" style="--h:${pct(h.typical)}"></span>${showToday ? `<span class="now" style="--t:${pct(h.today)}"></span>` : ""}</div>
+      <small aria-hidden="true">${h.hour % 12 || 12}${h.hour < 12 ? "a" : "p"}</small></li>`;
+  }).join("");
+  // sourcing
+  tile("sourcing", src.buy.length ? `${plural(src.buy.length, "item")} to order` : "Nothing to order",
+    src.buy.length ? `About ${rs(src.total)} for the next 2 weeks` : "Everything lasts more than a week");
+  $("buy-sub").textContent = src.buy.length
+    ? "Enough for 14 days of what sells, for items that will run out within a week."
+    : "Nothing runs out this week. Picoq checks again after every sale.";
+  $("buy-total").textContent = src.buy.length ? rs(src.total) : "";
+  $("buy-list").innerHTML = src.buy.map((b) => `<li><strong>${esc(b.name)}</strong><span class="qty">× ${number.format(b.qty)}</span>
+    <small>Runs out in about ${plural(Math.max(0, Math.round(b.days_left)), "day")}</small><span class="cost">≈ ${rs(b.cost)}</span></li>`).join("")
+    || '<li class="panel-placeholder">Nothing to buy right now.</li>';
+  const send = $("buy-send");
+  send.hidden = !src.buy.length;
+  if (src.buy.length) {
+    const lines = src.buy.map((b) => `• ${number.format(b.qty)} × ${b.name}`).join("\n");
+    send.href = `https://wa.me/?text=${encodeURIComponent(`Order for ${$("shop-name").textContent}, Gowribidanur:\n${lines}\nPlease confirm price and delivery time.`)}`;
+  }
+  $("deliveries").innerHTML = src.deliveries.map((d) => {
+    const at = new Date(d.at);
+    const items = d.items.map((i) => `${number.format(i.qty)} ${i.name}`).join(", ");
+    return `<li class="activity-row"><span class="activity-icon activity-stock" aria-hidden="true"><svg class="icon"><use href="#i-box"></use></svg></span>
+      <div class="activity-copy"><strong title="${esc(items)}">${esc(items)}</strong><small>${shopDay.format(at) === shopDay.format(new Date()) ? `Today ${salesTime.format(at)}` : salesDate.format(at)}</small></div>
+      <strong class="activity-total">${rs(d.total)}</strong></li>`;
+  }).join("") || '<li class="activity-empty">Say “received 20 Colgate at 82” when stock arrives and it shows here.</li>';
+}
+
+// "Add stock" / "Record a delivery": start the sentence in the box, ready to finish by voice or typing
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-fill]");
+  if (!b) return;
+  $("composer").scrollIntoView({ behavior: "smooth", block: "start" });
+  const input = $("text");
+  input.value = b.dataset.fill;
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(input.value.length, input.value.length);
+});
 
 $("dashboard-date").textContent = shopDate.format(new Date());
 window.addEventListener("online", () => {
@@ -1181,6 +1268,7 @@ function renderOnline(o, kind) {
     scene.dataset.store = s.key || store;
     if (store !== "kirana") scene.dataset.emoji = s.emoji; else delete scene.dataset.emoji;
     renderOnline(s.online, s.kind);
+    if (store !== "kirana") $("ask-clear").dataset.say = "Make a clearance deal";
     if (store !== "kirana") $("shop-open-note").textContent = `Tap to change. AI assistants see ${s.kind === "bakery" ? "the cake prices" : "the open times"} and booking policy through Picoq's connector.`;
   } catch { /* the kirana page stays as it is */ }
 })();

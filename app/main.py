@@ -93,7 +93,10 @@ def status():
 def dashboard():
     with db.connect() as con:
         con.execute("BEGIN")
-        return insights.dashboard(con)
+        out = insights.dashboard(con)
+        out["areas"] = insights.areas(con, stores.STORES[db.STORE.get()].get("capacity"))
+        out["kind"] = stores.STORES[db.STORE.get()]["kind"]
+        return out
 
 
 class ShopState(BaseModel):

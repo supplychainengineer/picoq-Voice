@@ -52,8 +52,10 @@
     <nav class="side-nav" aria-label="Workspace">
       <a href="#dashboard" class="nav-link active" aria-current="location"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
       <a href="#composer" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Voice assistant</a>
-      <a href="#insights" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Shop insights</a>
-      <a href="#activity-panel" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Recent activity</a>
+      <a href="#area-sales" class="nav-link" data-area="sales"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Daily transactions</a>
+      <a href="#area-stock" class="nav-link" data-area="stock"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Inventory</a>
+      <a href="#area-insights" class="nav-link" data-area="insights"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Store insights</a>
+      <a href="#area-sourcing" class="nav-link" data-area="sourcing"><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>Sourcing</a>
     </nav>
     <details class="settings">
       <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Voice settings</summary>
@@ -90,6 +92,17 @@
     </div>
     <p class="shop-open-note" id="shop-open-note">Tap to change. AI assistants see this, with your live stock, on <a id="store-link" href="/store" target="_blank" rel="noopener">your store page</a>.</p>
   </div>
+
+  <nav class="areas" aria-label="Your shop in four parts">
+    <a class="area" data-area="sales" href="#area-sales"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-receipt"/></svg></span>
+      <span class="area-name">Daily transactions<small lang="kn">ದಿನದ ವಹಿವಾಟು</small></span><strong id="tile-sales">—</strong><small class="area-note" id="tile-sales-note">Loading…</small></a>
+    <a class="area" data-area="stock" href="#area-stock"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-box"/></svg></span>
+      <span class="area-name">Inventory<small lang="kn">ಸ್ಟಾಕ್</small></span><strong id="tile-stock">—</strong><small class="area-note" id="tile-stock-note">Loading…</small></a>
+    <a class="area" data-area="insights" href="#area-insights"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span>
+      <span class="area-name">Store insights<small lang="kn">ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ</small></span><strong id="tile-insights">—</strong><small class="area-note" id="tile-insights-note">Loading…</small></a>
+    <a class="area" data-area="sourcing" href="#area-sourcing"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-repeat"/></svg></span>
+      <span class="area-name">Sourcing<small lang="kn">ಏನು ತರಿಸಬೇಕು</small></span><strong id="tile-sourcing">—</strong><small class="area-note" id="tile-sourcing-note">Loading…</small></a>
+  </nav>
 
   <section class="hero" id="composer" aria-labelledby="voice-title">
     <div class="hero-content">
@@ -163,43 +176,23 @@
     <div id="feed" role="log" aria-label="Assistant conversation" aria-live="polite"></div>
   </section>
 
-  <section class="panel online-panel" id="online" aria-labelledby="online-title" hidden>
-    <div class="panel-heading">
-      <div><h2 id="online-title">Online bookings on WhatsApp</h2><p id="online-sub">Customers book and pay an advance; the shop hears once it's paid.</p></div>
-      <span class="panel-icon green"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></span>
-    </div>
-    <div class="online-body">
-      <ul class="online-policy" id="online-policy"></ul>
-      <div class="online-live" id="online-live"></div>
-    </div>
-    <p class="online-actions"><a class="record-button" id="online-book" href="#" target="_blank" rel="noopener" hidden>Book on WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg></a>
-      <span class="online-note" id="online-note"></span></p>
-  </section>
 
-  <section class="metrics-section" aria-labelledby="metrics-title">
-    <div class="section-heading">
-      <h2 id="metrics-title">Today at a glance</h2>
-      <span>Compared with yesterday</span>
-    </div>
+
+  <section class="area-section" id="area-sales" data-area="sales" aria-labelledby="area-sales-title">
+    <header class="area-head">
+      <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-receipt"/></svg></span>
+      <div><h2 id="area-sales-title">Daily transactions <span lang="kn">ದಿನದ ವಹಿವಾಟು</span></h2><p id="area-sales-sub">Every sale you say or type, and how today compares with yesterday.</p></div>
+    </header>
     <div class="metrics">
       <article class="metric"><span class="metric-icon green"><svg class="icon" aria-hidden="true"><use href="#i-rupee"/></svg></span><div><h3>Sales today</h3><strong id="metric-revenue">—</strong><small id="trend-revenue">Loading…</small></div></article>
       <article class="metric"><span class="metric-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg></span><div><h3>Bills recorded</h3><strong id="metric-bills">—</strong><small id="trend-bills">Loading…</small></div></article>
       <article class="metric"><span class="metric-icon amber"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><div><h3>Items sold</h3><strong id="metric-items">—</strong><small id="trend-items">Loading…</small></div></article>
       <article class="metric"><span class="metric-icon blue"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span><div><h3>Gross profit</h3><strong id="metric-profit">—</strong><small id="trend-profit">Loading…</small></div></article>
     </div>
-  </section>
-
-  <section class="panel stock-panel" id="stock-panel" aria-labelledby="stock-title">
-    <div class="panel-heading">
-      <div><h2 id="stock-title">Running low</h2><p id="stock-updated">Checking stock…</p></div>
-    </div>
-    <ul class="low-stock" id="low-stock"><li class="panel-placeholder">Loading stock…</li></ul>
-  </section>
-
-  <div class="dashboard-grid">
+    <div class="dashboard-grid">
     <section class="panel sales-panel" aria-labelledby="sales-title">
       <div class="panel-heading">
-        <div><h2 id="sales-title">Sales trend</h2><p>Daily sales in rupees</p></div>
+        <div><h3 id="sales-title">Sales trend</h3><p>Daily sales in rupees</p></div>
         <span class="period"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Last 7 days</span>
       </div>
       <div class="chart-value"><strong id="chart-total">—</strong><span>total sales</span></div>
@@ -207,23 +200,85 @@
     </section>
     <section class="panel activity-panel" id="activity-panel" aria-labelledby="activity-title">
       <div class="panel-heading">
-        <div><h2 id="activity-title">Recent activity</h2><p>Latest sales and stock deliveries</p></div>
+        <div><h3 id="activity-title">Recent activity</h3><p>Latest sales and stock deliveries</p></div>
         <span class="panel-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>
       </div>
       <ul id="activity" class="activity"><li class="panel-placeholder">Loading shop activity…</li></ul>
     </section>
   </div>
+  </section>
 
-  <section class="panel insights-panel" id="insights" aria-labelledby="insights-title">
-    <div class="panel-heading">
-      <div><h2 id="insights-title">Ask about your shop</h2><p>Find what earns most, what is stuck, and what to restock.</p></div>
+  <section class="area-section" id="area-stock" data-area="stock" aria-labelledby="area-stock-title">
+    <header class="area-head">
+      <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-box"/></svg></span>
+      <div><h2 id="area-stock-title">Inventory <span lang="kn">ಸ್ಟಾಕ್</span></h2><p id="area-stock-sub">What's on the shelf, what's running out and what isn't moving.</p></div>
+    </header>
+    <div class="area-facts" id="stock-facts"></div>
+    <section class="panel stock-panel" id="stock-panel" aria-labelledby="stock-title">
+      <div class="panel-heading">
+        <div><h3 id="stock-title">Running low</h3><p id="stock-updated">Checking stock…</p></div>
+      </div>
+      <ul class="low-stock" id="low-stock"><li class="panel-placeholder">Loading stock…</li></ul>
+    </section>
+    <div class="ask">
+      <button type="button" data-ask="stuck"><span class="metric-icon amber"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><span>Slow stock</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+      <button type="button" data-say="Clear the shampoos" id="ask-clear"><span class="metric-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg></span><span>Plan a clearance deal</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+      <button type="button" data-fill="Received "><span class="metric-icon green"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span><span>Add stock by voice</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
     </div>
+  </section>
+
+  <section class="area-section" id="area-insights" data-area="insights" aria-labelledby="area-insights-title">
+    <header class="area-head">
+      <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span>
+      <div><h2 id="area-insights-title">Store insights <span lang="kn">ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ</span></h2><p id="area-insights-sub">How busy the shop is through the day, and what earns most.</p></div>
+    </header>
+    <section class="panel busy-panel" aria-labelledby="busy-title">
+      <div class="panel-heading">
+        <div><h3 id="busy-title">Occupancy</h3><p id="busy-sub">Busy hours on a typical day</p></div>
+        <span class="busy-key" aria-hidden="true"><i class="k-typical"></i>Typical day <i class="k-today"></i>Today</span>
+      </div>
+      <div class="busy-headline" id="busy-headline"></div>
+      <ol class="busy" id="busy" aria-label="How busy each hour is"><li class="panel-placeholder">Loading…</li></ol>
+    </section>
+    <section class="panel online-panel" id="online" aria-labelledby="online-title" hidden>
+      <div class="panel-heading">
+        <div><h3 id="online-title">Online bookings on WhatsApp</h3><p id="online-sub">Customers book and pay an advance; the shop hears once it's paid.</p></div>
+        <span class="panel-icon green"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+      </div>
+      <div class="online-body">
+        <ul class="online-policy" id="online-policy"></ul>
+        <div class="online-live" id="online-live"></div>
+      </div>
+      <p class="online-actions"><a class="record-button" id="online-book" href="#" target="_blank" rel="noopener" hidden>Book on WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg></a>
+        <span class="online-note" id="online-note"></span></p>
+    </section>
     <div class="ask">
       <button type="button" data-ask="profit"><span class="metric-icon green"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span><span>Top earners</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
-      <button type="button" data-ask="stuck"><span class="metric-icon amber"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span><span>Slow stock</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
-      <button type="button" data-ask="reorder"><span class="metric-icon blue"><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg></span><span>What to reorder</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
-      <button type="button" data-say="Clear the shampoos"><span class="metric-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg></span><span>Plan a clearance deal</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
+      <button type="button" data-ask="today"><span class="metric-icon blue"><svg class="icon" aria-hidden="true"><use href="#i-rupee"/></svg></span><span>How much today?</span><svg class="icon action-arrow" aria-hidden="true"><use href="#i-up-right"/></svg></button>
     </div>
+  </section>
+
+  <section class="area-section" id="area-sourcing" data-area="sourcing" aria-labelledby="area-sourcing-title">
+    <header class="area-head">
+      <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-repeat"/></svg></span>
+      <div><h2 id="area-sourcing-title">Sourcing <span lang="kn">ಏನು ತರಿಸಬೇಕು</span></h2><p id="area-sourcing-sub">What to buy for the next two weeks, from what sells and what's left.</p></div>
+    </header>
+    <section class="panel buy-panel" aria-labelledby="buy-title">
+      <div class="panel-heading">
+        <div><h3 id="buy-title">Order list</h3><p id="buy-sub">Checking…</p></div>
+        <strong class="buy-total" id="buy-total"></strong>
+      </div>
+      <ul class="buy-list" id="buy-list"><li class="panel-placeholder">Loading…</li></ul>
+      <p class="buy-actions">
+        <a class="record-button" id="buy-send" href="#" target="_blank" rel="noopener" hidden>Send order on WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg></a>
+        <button type="button" class="ghost-button" data-fill="Received ">Record a delivery</button>
+        <button type="button" class="ghost-button" data-ask="reorder">Ask what to reorder</button>
+      </p>
+    </section>
+    <section class="panel" aria-labelledby="got-title">
+      <div class="panel-heading"><div><h3 id="got-title">Last deliveries</h3><p>Stock you said you received</p></div></div>
+      <ul class="activity" id="deliveries"><li class="panel-placeholder">Loading…</li></ul>
+    </section>
   </section>
 </main>
 <div class="dock" id="dock" hidden>

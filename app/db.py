@@ -119,9 +119,14 @@ def _init_one(seed: bool, sample: list) -> None:
             fill_sample(con, sample=sample)
 
 
+# how busy each hour from 8 am to 8 pm is in the sample: school and office rush, a quiet afternoon, the evening crowd
+BUSY_HOURS = [7, 9, 8, 5, 4, 3, 2, 2, 4, 7, 10, 9, 6]
+
+
 def fill_sample(con, days: int = 60, sample: list | None = None) -> None:
     """The sample shop and its last 60 days of sales (same every time: fixed random seed)."""
     rnd = random.Random(42)
+    busy = random.Random(7)   # the hour of each bill: a morning and an evening rush, like a real street
     rates = {}
     for name, cat, cost, price, mrp, stock, per_day, aliases in (sample or SAMPLE):
         pid = con.execute("INSERT INTO products(name,category,cost,price,mrp,stock) VALUES(?,?,?,?,?,?)",
@@ -143,7 +148,9 @@ def fill_sample(con, days: int = 60, sample: list | None = None) -> None:
                     lines.append((pid, max(1, round(rnd.random() * per_day / 3)) if per_day > 6 else 1, price, cost))
             if not lines:
                 continue
-            at = (day.replace(hour=rnd.randint(8, 20), minute=rnd.randint(0, 59))).isoformat()
+            rnd.randint(8, 20)   # kept so the rest of the sample stays the same
+            hour = busy.choices(range(8, 21), weights=BUSY_HOURS)[0]
+            at = (day.replace(hour=hour, minute=rnd.randint(0, 59))).isoformat()
             total = sum(q * p for _, q, p, _ in lines)
             eid = con.execute("INSERT INTO entries(kind,at,payment,total,source) VALUES('sale',?,?,?,'sample')",
                               (at, rnd.choice(["UPI", "UPI", "cash"]), total)).lastrowid
