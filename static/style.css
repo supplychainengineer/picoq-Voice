@@ -762,3 +762,66 @@ h1, h2, h3 { letter-spacing: 0; }
 [lang="te"] { font-family: "Noto Sans Telugu", "Noto Sans", system-ui, sans-serif !important; letter-spacing: 0 !important; }
 [lang="hi"] { font-family: "Noto Sans Devanagari", "Noto Sans", system-ui, sans-serif !important; letter-spacing: 0 !important; }
 .hero h2 .local[lang="te"], .hero h2 .local[lang="hi"] { font-weight: 700; }
+
+/* Language: one global menu beside the main menu (under the logo on wide screens, by the menu button on phones) */
+.identity { flex-wrap: wrap; gap: 10px; position: relative; }
+.lang-menu { position: relative; order: 3; flex-basis: 100%; margin: 4px 7px 0; }
+.lang-menu > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
+.lang-menu > summary::-webkit-details-marker { display: none; }
+.lang-menu > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.lang-menu[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.lang-menu > summary .icon { width: 17px; height: 17px; color: var(--muted); }
+.lang-menu > summary:focus-visible { outline: 3px solid var(--turmeric); outline-offset: 2px; }
+.lang-menu .langs { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0; display: grid; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 12px 30px #0f1a3a2e; }
+.lang-menu .langs button { justify-content: flex-start; text-align: left; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 15px; font-weight: 600; }
+.lang-menu .langs button:hover:not([aria-pressed="true"]) { background: var(--green-soft); color: var(--ink); border: 0; }
+.lang-menu .langs button[aria-pressed="true"] { background: var(--turmeric); color: var(--ink); font-weight: 800; }
+@media (max-width: 790px) {
+  .identity { flex-wrap: nowrap; }
+  .brand { margin-right: auto; }
+  .lang-menu { order: 0; flex-basis: auto; margin: 0; }
+  .lang-menu > summary { min-height: 44px; }
+  .lang-menu .langs { position: fixed; top: 58px; left: auto; right: 16px; min-width: 180px; }
+}
+@media (max-width: 380px) { .brand small { display: none; } }
+
+/* The mic button is an old one-rupee-style coin: round for the thumb, gold, milled edge, the mic struck into it.
+   The label sits beside the coin; the whole button (coin and label) is the tap target. */
+button.mic.mic { display: inline-flex; align-items: center; gap: 14px; min-width: 0; min-height: 0; padding: 4px 18px 4px 4px; border: 0; border-radius: 999px;
+  background: transparent; box-shadow: none; color: #fff; animation: none; transform: none; font: 800 18px/1.15 var(--display); white-space: normal; text-align: left; }
+button.mic.mic:hover { background: #ffffff12; }
+button.mic.mic:focus-visible { outline: 3px solid var(--turmeric); outline-offset: 3px; }
+button.mic.mic > .icon { display: none; }
+.coin { position: relative; flex: none; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff7cf 0 7%, #ffdb66 26%, #f0b31c 58%, #c08305 100%);
+  box-shadow: inset 0 0 0 3px #c88c0a, inset 0 0 0 6px #ffe48c, inset 0 -4px 8px #9a630055, 0 4px 0 #8a5a00, 0 9px 16px #0b143a66;
+  transition: transform .12s ease, box-shadow .12s ease; }
+.coin::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; border: 2px dotted #a9760e99; }
+.coin::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: repeating-conic-gradient(#7a4f0040 0 4deg, #0000 4deg 8deg);
+  -webkit-mask: radial-gradient(closest-side, #0000 90%, #000 91%); mask: radial-gradient(closest-side, #0000 90%, #000 91%); }
+.coin .icon { position: relative; z-index: 1; width: 30px; height: 30px; stroke-width: 2.4; color: #7a4d00; filter: drop-shadow(0 1px 0 #fff9); }
+button.mic.mic:active .coin { transform: translateY(3px) scale(.96); box-shadow: inset 0 0 0 3px #c88c0a, inset 0 0 0 6px #ffe48c, inset 0 -4px 8px #9a630055, 0 1px 0 #8a5a00, 0 3px 6px #0b143a55; }
+.coin.flip { animation: coin-flip .55s cubic-bezier(.3, .7, .4, 1); }
+@keyframes coin-flip { 0% { transform: rotateY(0) translateY(0); } 45% { transform: rotateY(200deg) translateY(-8px); } 100% { transform: rotateY(360deg) translateY(0); } }
+/* while it hears: a green ring round the coin, the mic turns green */
+button.mic[data-state="listening"] .coin, button.mic[data-state="counter"] .coin, button.mic[data-state="thinking"] .coin, button.mic[data-state="speaking"] .coin, button.mic.on .coin {
+  box-shadow: inset 0 0 0 3px #c88c0a, inset 0 0 0 6px #ffe48c, 0 0 0 4px var(--listen), 0 0 0 9px #1f8a4c40, 0 9px 16px #0b143a66; }
+button.mic[data-state="listening"] .coin .icon, button.mic[data-state="counter"] .coin .icon, button.mic.on .coin .icon { color: var(--listen); }
+button.mic[data-state="starting"] .coin { opacity: .85; }
+button.mic[data-state="blocked"] .coin, button.mic[data-state="error"] .coin { filter: grayscale(.6); box-shadow: inset 0 0 0 3px #c88c0a, 0 0 0 4px var(--alert), 0 6px 12px #0b143a55; }
+button.mic[data-state="blocked"] .coin .icon, button.mic[data-state="error"] .coin .icon { color: var(--alert); }
+.composer-controls { align-items: center; }
+/* the phone dock: a white pill with the coin at the thumb end */
+.dock button.mic.mic { flex: 1; max-width: 340px; justify-content: flex-start; padding: 8px 20px 8px 8px; background: var(--card); color: var(--ink); font-size: 18px;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 20px #0f1a3a22; }
+.dock .coin { width: 62px; height: 62px; }
+.dock .coin .icon { width: 26px; height: 26px; }
+.dock .coin::before { inset: 9px; }
+.dock[data-mic="listening"] button.mic.mic, .dock[data-mic="counter"] button.mic.mic { background: var(--card); color: var(--listen); }
+.dock-row { align-items: center; }
+@media (max-width: 560px) {
+  .composer-controls button.mic.mic { flex: 0 1 auto; font-size: 17px; }
+  .composer-controls .coin { width: 64px; height: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .coin.flip { animation: none; } .coin { transition: none; } }
