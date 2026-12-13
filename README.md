@@ -1,204 +1,100 @@
-# Picoq: run a small shop by voice
+# Picoq Voice
 
-India's small shop owners see what leaves the shelf, but not what it earned. Picoq lets the owner **speak** the shop's
-numbers in Kannada, Telugu or Hindi (mixed with English product names), and answers the questions that matter:
-**what made me the most money, what's stuck, and what should I reorder.**
+**Run a local shop by voice. Find slow-moving stock and turn it into a deal customers can discover.**
 
-This repo is the hackathon prototype: a one-screen mobile web app with a sample kirana store and 60 days of
-made-up sales already loaded.
+At Reddy’s Supermart in Gowribidanur, Karnataka, the team found ₹5 lakh tied up in unsold stock. The store already had computerized billing. The owner still needed to know which products were sitting on the shelf and what to do about them.
 
-## Run it
+Picoq Voice is a Scaler × Wispr hackathon prototype for shopkeepers who serve customers while keeping the books. Owners can speak Kannada, Telugu, Hindi or English, mixing local number words with English brand names. The same sales records power profit reports, reorder suggestions, GST worksheets and a public storefront.
+
+## From a spoken sale to a published deal
+
+> **Owner** — “Eradu Colgate, ondu Lux, 475 UPI.”  
+> **Picoq** — 2 × Colgate Charcoal, 1 × Lux Soap · **₹475** · UPI  
+> **Owner** — “Haudu.” (Yes.)
+
+Picoq looks up prices in the shop’s catalogue. If the owner says ₹455 instead, Picoq shows both totals and asks which is right. Once the owner confirms, Picoq records the sale and reduces stock.
+
+Try these questions against the demo shop’s 60 days of sample sales.
+
+| Ask | What to look for |
+| --- | --- |
+| “What made me the most money this month?” | Products ranked by sales minus cost. Milk can outsell shampoo and still earn less. |
+| “What’s stuck?” | Items with no sales for 21 days and the money tied up in each, calculated as quantity on hand × unit cost. |
+| “Clear the shampoos.” | Review a suggested markdown that keeps a 5% margin or a bundle with a faster seller. Publish the deal to make it visible to shoppers. |
+| “What should I reorder?” | Profitable items with less than a week of stock and suggested quantities for the next 14 days. |
+| “Close the day.” | Review sales, perishables at risk of spoiling and tomorrow’s shopping list. |
+
+## Run the demo
+
+With Docker and Docker Compose installed, run this from the repository root.
 
 ```bash
-docker compose up
+docker compose up --build
 ```
 
-Open **http://localhost:3000**. No keys and no `.env` file are needed.
+Open [localhost:3000](http://localhost:3000) and select **Kirana**. No API keys or `.env` file are required.
 
-Use **Chrome** for voice: pick the language at the top (**ಕನ್ನಡ** by default, తెలుగు, हिंदी, English), tap the green mic once and speak. It keeps listening, shows your words as you speak, and turns each sentence into a card when you pause. Tap again to stop. Chrome's speech recognition needs an internet connection. In any browser you can tap the example phrases or type what you'd say.
+1. In Chrome, choose a language, tap the microphone and allow microphone access. Chrome speech recognition needs an internet connection. You can also type or tap a sample phrase.
+2. Try the sale above. Pause to review the card, then say “haudu”, “avunu”, “haan” or “yes” to save. Say “cancel the last one” to undo it.
+3. Ask “What’s stuck?”, publish a deal and check the [public storefront](http://localhost:3000/store).
 
-## What it does
+Switch to **Barber**, **Bakery** or **Vegetables** to try another business. Each has a separate SQLite database with fictional transactions. Services such as haircuts stay out of stock alerts. Docker keeps the databases in the `picoq-data` volume across restarts.
 
-| Say (or type) | Picoq |
-|---|---|
-| `eradu Colgate ondu Lux 475 UPI` (Kannada) / `రెండు కోల్గేట్, ఒక లక్స్` (Telugu) / `do Colgate ek Lux, cash` (Hindi) | A **sale card**: items, prices from the shop's list, total, payment. Save with a tap or by saying *haudu / avunu / haan*. Stock goes down. |
-| `do Colgate ek Lux total 455 cash` | The spoken total doesn't match ₹475: *"I make it ₹475, you said ₹455. Which is right?"* with both as buttons. |
-| `Received 20 Colgate at 82 each` / `Colgate ippattu bandide, 82` / `Bees Colgate aaye, 82 wala` | **Stock in**: quantity and cost. The product's cost becomes the average of what's on the shelf and what came in. |
-| `What made me the most money this month?` | Top products by **profit** (sales minus cost), not by how many sold: *"Pantene made you the most… Nandini Milk sold more, but earned less."* |
-| `What's stuck?` / `ಯಾವುದು ಮಾರಾಟವಾಗಿಲ್ಲ` | Items unsold for 21 days and the cash locked in them. |
-| `What should I reorder?` | High-profit items with under 7 days of stock left, with a quantity for 14 days. |
-| `Clear the shampoos` | A deal for the stuck shampoo that keeps a 5% margin, or a bundle with a fast seller. Publish it in one tap. |
-| `cancel the last one` / `hindakke` / `venakki` / `wapas` / `delete the last sale` | Undoes the last entry (each saved card also has Undo for 10 seconds). |
-| `How much Colgate do I have?` / `ಕೋಲ್ಗೇಟ್ ಎಷ್ಟು ಇದೆ` / `Colgate kitna hai` / `కోల్గేట్ ఎన్ని ఉన్నాయి` | Stock, price, what sold in 30 days and how many days the stock lasts. Never turned into a sale. |
-| `Total sales yesterday` / `profit this week` / `ನಿನ್ನೆ ಲಾಭ ಎಷ್ಟು` / `pichle mahine kitna munafa` | Sales, profit and bills for yesterday, the last 7 days or the last 30 days. |
-| `Best selling item?` | What sold the most, and whether that's also what earned the most. |
-| `What's running low?` / `kya khatam hone wala hai` | The reorder list. |
-| `Lux price 40` / `Lux bele nalavattu maadi` / `Colgate ka daam 215 karo` | A price change card (*₹35 now, change to ₹40?*), warned if below cost. Saved only on a tap or *yes*. |
-| `Add a new product Hide and Seek price 30` | A new product card; if it's already on the list (*Good Day biscuit*), Picoq says so instead. |
-| `Who owes me money?` / `Ramesh 200 udri` | Says plainly that udhaar (credit) isn't kept yet, rather than guessing. |
+## At the counter
 
-| `Shops near me` / `Where can I get milk near me?` / `ಹತ್ತಿರ ಪೆಟ್ರೋಲ್ ಬಂಕ್ ಎಲ್ಲಿ` / `sabzi kahan milega` / `దగ్గరలో బేకరీ` | The nearest of Gowribidanur's 27 shops on Picoq (milk, petrol, vegetables, fruits, flowers, bakery, grocery), with distance and a map link, spoken in the language asked. Distances are from Gandhi Circle until **📍 Use my location** is tapped. |
+| Say or type | Result |
+| --- | --- |
+| “రెండు కోల్గేట్, ఒక లక్స్” or “do Colgate ek Lux, cash” | Review a sale in Telugu or Hindi. |
+| “Received 20 Colgate at 82 each” | Add a delivery and recalculate the weighted average unit cost. |
+| “Colgate kitna hai?” | Check stock, price and recent sales without creating a bill. |
+| “Lux price 40” | Review a price change with a warning if the new price is below cost. |
+| “Add a new product Hide and Seek price 30” | Create a catalogue entry after checking for duplicates. |
+| “GST eshtu kattabeku?” | See estimated GST based on recorded transactions. |
 
-Numbers that can't be right are caught: `0 Colgate` is asked again, and selling more than is on the shelf
-(*1000000 Lux*) shows the card with *Only 125 in stock: check the number.*
+Picoq asks the speaker to repeat low-confidence speech. When several products sound alike, the owner can pick a match. The shop remembers that correction, so “colget” can mean Colgate next time. The parser also understands spoken numbers such as *nooru tombattu* (190), weights and pack sizes.
 
-Every reply is shown and **spoken** in the language used. Browsers usually have English and Hindi voices but no Kannada or Telugu voice: without `SARVAM_API_KEY`, those replies are spoken in English (and shown in Kannada or Telugu). With the key, Sarvam speaks them in Kannada and Telugu.
+**Stock health** shows how quickly inventory sells, when to reorder with safety stock and where physical counts differ from recorded quantities. Customer credit balances (udhaar) are outside the demo.
 
-**Listen at counter**: keeps the mic on at the counter and turns only sale phrases into cards to confirm. Nothing
-else that is said is kept.
+**GST preparation** uses product rates and HSN codes to prepare figures for GSTR-1 and GSTR-3B or composition schemes such as CMP-08 and GSTR-4. Download the worksheet and verify rates and eligible input credit against supplier invoices and GSTR-2B before filing. Picoq does not file returns.
 
-**Bill photo** (📷): a photo of a printed bill or a billing-screen screenshot becomes the same sale card (needs a key, see below).
+## How buyers find the shop
 
-## Connector for AI assistants
+A customer can ask “Where can I get milk near the KSRTC bus stand in Gowribidanur?” or “Any shampoo deals nearby?” Picoq uses local shop listings, published offers and availability. The demo uses Gandhi Circle as its starting point unless the buyer shares a location. Buyers can send orders through WhatsApp.
 
-`/mcp` is an MCP server (streamable HTTP, read-only, no key), so Claude or any assistant can answer "shops near me in
-Gowribidanur" from the same data:
+| Endpoint | Purpose |
+| --- | --- |
+| [`/store`](http://localhost:3000/store) | Public catalogue with prices, availability and structured data for search engines |
+| [`/store.json?item=maggi`](http://localhost:3000/store.json?item=maggi) | Filtered catalogue in JSON |
+| `/mcp` | Read-only Model Context Protocol connector for AI assistants |
+| `/llms.txt`, `/sitemap.xml` | Links for crawlers |
 
-| Tool | Answers |
-|---|---|
-| `find_shops_near` | Nearest shops, optionally one type, from a location (`lat,lng`) or a landmark (*KSRTC Bus Stand*, *Gandhi Circle*, *BH Road*) |
-| `shop_products` | This shop's products, prices and whether they're in stock (never costs or margins) |
-| `shop_deals` | Deals the owner published by voice, newest first |
+Connect an MCP client to `https://<your-host>/mcp` over Streamable HTTP. Use `find_shops_near`, `shop_products` and `shop_deals` for local shopping, `search` and `fetch` for individual listings, or `barber_times` and `bakery_cakes` for booking options.
 
-In Claude: **Settings → Connectors → Add custom connector** → `https://<your-host>/mcp`. Then ask *"Where's the nearest
-milk parlour to the KSRTC bus stand in Gowribidanur?"* or *"Any shampoo deals in Gowribidanur?"*. The shop's own name and
-map point can be set with `PICOQ_SHOP_NAME`, `PICOQ_SHOP_LAT` and `PICOQ_SHOP_LNG`.
+**Roadmap** — A buyer could ask an assistant to reserve two packets of Maggi. The shopkeeper would hear the request in Kannada and confirm it by voice before stock changes. The current connector can surface booking links but cannot place a pickup order.
 
-## When things go wrong
+## Development
 
-- **Noise:** if speech confidence is below 0.6, Picoq doesn't guess. It asks again in the user's language
-  (*Matte heli? / Malli cheppandi? / Phir se boliye?*) and shows what it half-heard in grey.
-- **Misheard product:** fuzzy matching against every product's names in English letters and Kannada, Telugu and
-  Hindi script.
-  - 80% or more: used, with the match shown (*heard "colget" → Colgate Charcoal*).
-  - 50–80%: the top 3 shown as buttons.
-  - Below 50%: offer to add a new product.
-- **Learning:** when the owner picks the right product, the misheard word is saved for that shop, so next time it's
-  understood (*Learnt: "colget" = Colgate*).
-- **Mixed languages and numbers:** spoken numbers in all three languages and both scripts, including compounds:
-  *nooru tombattu* = 190, *eradu nooru* = 200, *dedh sau* = 150. Digits said next to each other ("20 82") are kept apart.
-- **Offline:** a save that can't reach the server is kept on the phone and synced when it's back online.
-- **Nothing saves without a tap or a spoken "yes".**
+The [FastAPI app](app/main.py) runs on Python 3.12 with SQLite and a [plain HTML and JavaScript client](static/). The client queues entries during connection drops. Voice recognition may still require connectivity.
 
-## Environment variables (all optional)
+- [Language rules](app/lang.py) and the [parser](app/parse.py) turn speech into commands and match products against the shop’s catalogue.
+- [Database](app/db.py), [insights](app/insights.py), [stock health](app/stockhealth.py) and [GST](app/gst.py) handle records and calculations.
+- [Storefront](app/storefront.py) and [MCP tools](app/agent.py) expose buyer-facing information. Costs, margins, exact stock counts and customer details stay private.
 
-Copy `.env.example` to `.env` to switch these on (read by `docker compose`, and by the app itself when run with `python -m uvicorn app.main:app --port 3000`). Without them the app runs fully and the features that need a key say "key not set".
+### Optional configuration
 
-| Variable | What it adds | Without it |
-|---|---|---|
-| `SARVAM_API_KEY` | [Sarvam AI](https://www.sarvam.ai) speech-to-text and voices, made for Indian languages and code-mixed speech; cuts speech at each pause | Chrome's speech recognition in the chosen language (Kannada, Telugu, Hindi or English) and the browser's voices |
-| `ANTHROPIC_API_KEY` | Claude reads **bill photos**, and understands anything the built-in rules miss: any language or mix, misheard words, any request, small talk (see below) | Bill photos say "key not set"; the rules still answer everything they know |
-| `PICOQ_MODEL` | Claude model to use (default `claude-opus-5-5`) | |
+| Variable | Purpose |
+| --- | --- |
+| `SARVAM_API_KEY` | Enable Sarvam speech recognition and spoken replies. Without it, Picoq uses browser speech services. |
+| `ANTHROPIC_API_KEY` | Enable bill photo reading and Claude interpretation when built-in rules miss a command. The app still looks up prices and calculates totals. |
+| `PICOQ_MODEL` | Override the Claude model selected in [Docker Compose](docker-compose.yml). |
 
-## How it's built
+For a public deployment, point a separate hostname at the app and set `PICOQ_PUBLIC_URL` to its HTTPS origin. That hostname serves the storefront and connector while blocking owner screens and private API routes. Keep the owner hostname access-controlled. Set `PICOQ_SHOP_NAME`, `PICOQ_SHOP_LAT` and `PICOQ_SHOP_LNG` in the server environment to customize the listing. Add these variables to the service environment if deploying with Compose.
 
+### Run the tests
+
+From the repository root in a Python 3.12 virtual environment, run
+
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests
 ```
-app/lang.py      spoken numbers, command words and replies in Kannada, Telugu, Hindi (both scripts)
-app/parse.py     what was said -> sale / stock in / question / deal; fuzzy product matching with confidence
-app/insights.py  profit by product, stuck stock, reorder list, today, deal pricing
-app/db.py        SQLite: products (+ the names people say), entries, lines, deals; sample shop and sales
-app/keys.py      optional Sarvam speech and Claude (bill photos, anything the rules miss)
-app/main.py      FastAPI routes
-static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
-tests/           python -m unittest discover -s tests
-```
-
-- **Stack:** Python 3.12, FastAPI, SQLite, plain HTML/JS.
-- **Data:** kept in a Docker volume (`picoq-data`). Delete the volume to start again with the sample shop.
-- **Prices:** all sample products and prices are invented for the demo.
-
-## Rules first, Claude when they miss
-
-Every sentence goes to the built-in rules first: instant, free, offline, and they never make up a price. When they can't
-place it (a word they don't know, a mix of languages, a misheard "houdu", small talk), and `ANTHROPIC_API_KEY` is set,
-Claude works out what was meant and names one of the app's own intents: a sale, stock in, a question, a price change, a
-new product, shops nearby, yes, no, undo or chat. The app turns that into a line the rules read and reads it again, so:
-
-- prices, totals and stock still come from the shop's list, and only products on the list are used;
-- nothing is saved without a yes, as before;
-- small talk gets a short reply in the speaker's own language and script;
-- if Claude is slow, unreachable or unsure, the rules' own answer stands.
-
-Claude runs at low effort to answer quickly, and with refusal fallback turned on (another model answers if one declines).
-
-## The shop as AI agents see it (agentic commerce)
-The same records the owner keeps by voice are published, live, for AI assistants and AI search:
-
-| Path | What |
-|------|------|
-| `/store` | A plain page with schema.org `GroceryStore` + `Offer` data: price, in stock / only a few left / out of stock, open now |
-| `/store.json` | The same as JSON (`?item=maggi` filters) |
-| `/mcp` | MCP connector (read-only, no key): `shop_products`, `shop_deals`, `find_shops_near` |
-| `/llms.txt`, `/sitemap.xml` | Pointers for AI crawlers |
-
-**Public address (e.g. `store.picoq.si`).** Point a subdomain at this app (Render → Custom Domains, a CNAME at the
-registrar) and set `PICOQ_PUBLIC_URL=https://store.picoq.si`. On that address only the public pages and `/mcp` are served,
-with the store at `/`; the owner's screens and `/api` answer 404. Never shared: cost, margin, profit, exact stock counts,
-customers.
-
-**Search engines hear about changes.** Set `INDEXNOW_KEY` (any 8–128 letters/digits; it's public by design) and every
-change to stock, prices, deals or open/closed pings IndexNow (Bing, which ChatGPT search uses, and others), at most once
-per 10 minutes. The key file is served at `/<key>.txt`.
-
-**ChatGPT and Claude connectors.** `/mcp` also has `search` and `fetch`, the pair ChatGPT connectors look for.
-
-## One Picoq, four businesses (demo)
-
-The buttons at the top of the page switch between **Kirana**, **Barber**, **Bakery** and **Vegetables**. Each has its
-own book: a separate SQLite file next to `PICOQ_DB` (`picoq-barber.db`, `picoq-bakery.db`, `picoq-fresh.db`) with 60 days of made-up sales, so
-the same voice commands and questions work for each ("eradu cutting ondu shave 250 UPI", "mooru puff eradu tea 90
-cash", "what made me the most money?"). Services (haircut, tea) have no stock and are left out of the stock alerts.
-
-The barber and the bakery also show **online bookings on WhatsApp**: the advance, booking charge and cancellation
-policy, and (with `PICOQ_LOCAL_PUBLIC_URL` set to Picoq Local's address) the live open times or cake prices and a
-"Book on WhatsApp" link. The connector at `/mcp` has the same as `barber_times` and `bakery_cakes`, so ChatGPT and
-Claude can tell people where to book. Assistants can't book: the customer books and pays on WhatsApp.
-
-## Close the day (perishables)
-
-Every evening an owner needs three answers: how did today go, what goes bad tonight, and how much to buy at the market
-tomorrow. The **Close the day** panel (and the voice question: "close the day", "what should I order for tomorrow?",
-"ನಾಳೆಗೆ ಏನು ತರಿಸಬೇಕು", "రేపటికి ఏం తెప్పించాలి", "आज का हिसाब") gives them, and **Hear it** reads it out in the
-owner's language.
-
-- **Today:** sales against a usual day of the same weekday, up to the same time.
-- **Spoils tonight:** stock is aged first in, first out from the deliveries Picoq heard; what's past its shelf life
-  after the rest of today's expected sales is listed with a markdown price. **Thrown** writes it off (out of stock,
-  into the waste book at cost).
-- **Order for tomorrow:** for each perishable, expected sales for tomorrow's weekday (the same weekday over 4 weeks,
-  blended with the last 7 days), plus a buffer that depends on shelf life, less what will still be good tomorrow.
-  Packaged goods about to run out ride along. One tap sends the list to the supplier on WhatsApp.
-- **The outcome:** the last 28 days are replayed buying what Picoq would have said each morning, against the same
-  sales. The panel shows the waste really thrown away, the waste it would have been, and the profit a leaner order
-  would have missed, with the net saving per month.
-
-Shelf lives are per product (`products.shelf_days`; milk, curd, puffs and pastries are set for the sample shops). The
-**Vegetables** demo shop is run by gut feel for 60 days (buy a busy day and a half each morning), so the replay has
-real waste to cut: on the sample, ₹7,163 thrown away in 4 weeks against ₹962 ordering Picoq's way, about ₹3,500 a
-month more profit after missed sales. Spoken quantities include half and quarter kilos ("ardha kg beans", "ಅರ್ಧ ಕೆಜಿ",
-"आधा किलो", "pav kilo chilli").
-
-## Stock health (the dark-store playbook, for one counter)
-
-Inventory → **Stock health** runs stock the way quick-commerce dark stores do, sized for a kirana:
-
-- **Reorder point** = expected daily sales × supplier lead time (2 days) + safety stock (1.65 × day-to-day swing × √lead time). Below it, Picoq orders enough for the lead time plus 7 (A), 10 (B) or 14 (C) days.
-- **A / B / C:** the few items that make 80% of sales are never allowed to run out.
-- **Stock-out rate** (keep under 3%) and **fill rate**: how much of each day's demand is on the shelf.
-- **Dead stock:** money stuck in items that haven't sold in 30 days.
-- **Days of cover and stock turns:** whether too much money sits on the shelf.
-- **Shrinkage:** count a few items a day and type the number; anything missing (theft, mistakes, expiry) is measured against the ~1% of stock value dark stores plan for.
-- **Near the counter:** the fastest sellers, kept within reach.
-- **Festivals ahead:** Christmas, New Year, Sankranti and holidays lift particular items.
-
-## GST (prepared, not filed)
-
-The **GST** area works out the shop's returns from the sales and deliveries it records. Prices include GST, so each sale is split into its taxable value plus CGST and SGST at the product's rate. Rates and HSN codes default to the September 2025 rates, and the owner can change them.
-
-- **Not registered:** sales this financial year against the limit (₹40 lakh for goods, ₹20 lakh for a services business), and when the current pace would cross it.
-- **Composition:** CMP-08 every quarter (1% of taxable sales) and GSTR-4 once a year.
-- **Regular:** monthly or quarterly (QRMP). GSTR-1 gets B2C sales by rate and the HSN summary. GSTR-3B gets tax on sales minus input credit, box by box.
-- Due dates are shown for each return. **Download sheet** gives the numbers to enter on the GST portal, or to send to a CA.
-- Ask by voice: "GST eshtu kattabeku?"
-
-Picoq doesn't file: that needs the owner's GST portal login and OTP. Input credit is an estimate from recorded deliveries; only invoices from registered suppliers that show in GSTR-2B can be claimed. A CA's once-a-year check is still worth it.
