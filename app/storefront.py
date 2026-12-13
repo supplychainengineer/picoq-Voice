@@ -199,20 +199,20 @@ def book_page():
     ld, parts = [], []
     for b in barbers:
         times = "".join(f"<li>{e(t['label'])}</li>" for t in b.get("open_times", [])) or "<li>No open times right now.</li>"
-        link = b.get("book_on_whatsapp") or ""
+        link = b.get("book_online") or b.get("book_on_whatsapp") or ""
         parts.append(f"<section><h3>💈 {e(b['name'])}</h3><p>{e(b.get('locality', ''))} · {e(b.get('address', ''))}"
                      + (f" · <a href=\"{e(b['map'])}\">Map</a>" if b.get("map") else "") + f"</p><p>{e(b.get('policy', ''))}</p>"
                      f"<p>Next open times:</p><ul>{times}</ul>"
-                     + (f"<p><a class=btn href=\"{e(link)}\">Book on WhatsApp</a></p>" if link else "") + "</section>")
+                     + (f"<p><a class=btn href=\"{e(link)}\">Book and pay the advance</a></p>" if link else "") + "</section>")
         ld.append({"@type": "HairSalon", "name": b["name"], "address": {"@type": "PostalAddress", "streetAddress": b.get("address", ""),
                    "addressLocality": "Gowribidanur", "addressRegion": "Karnataka", "addressCountry": "IN"},
                    **({"potentialAction": {"@type": "ReserveAction", "target": link}} if link else {})})
     for k in bakeries:
         cakes = "".join(f"<li>{e(c['name'])} ({e(c['tier'])}): ₹{c['price_paise'] / 100:g} per kg</li>" for c in k.get("cakes_per_kg", []))
-        link = k.get("order_on_whatsapp") or ""
+        link = k.get("order_online") or k.get("order_on_whatsapp") or ""
         parts.append(f"<section><h3>🎂 {e(k['name'])}</h3><p>{e(k.get('locality', ''))} · {e(k.get('address', ''))}</p>"
                      f"<p>{e(k.get('policy', ''))} Order at least {k.get('order_hours_ahead', 4)} hours ahead.</p><ul>{cakes}</ul>"
-                     + (f"<p><a class=btn href=\"{e(link)}\">Order a cake on WhatsApp</a></p>" if link else "") + "</section>")
+                     + (f"<p><a class=btn href=\"{e(link)}\">Order a cake</a></p>" if link else "") + "</section>")
         ld.append({"@type": "Bakery", "name": k["name"], "address": {"@type": "PostalAddress", "streetAddress": k.get("address", ""),
                    "addressLocality": "Gowribidanur", "addressRegion": "Karnataka", "addressCountry": "IN"},
                    **({"potentialAction": {"@type": "OrderAction", "target": link}} if link else {})})
@@ -226,7 +226,7 @@ def book_page():
 <style>:root{{color-scheme:light dark}}body{{margin:0;font:16px/1.5 system-ui,sans-serif}}main{{max-width:760px;margin:auto;padding:16px}}
 section{{border-top:1px solid #8884;padding:8px 0}}.btn{{display:inline-block;padding:10px 14px;border-radius:8px;background:#1d2b6b;color:#fff;text-decoration:none;font-weight:700}}</style>
 </head><body><main><h1>Book a haircut or order a cake in Gowribidanur</h1>
-<p>Live from the shops through Picoq. Booking and payment happen on WhatsApp; the shop hears about it once the advance is paid.</p>
+<p>Live from the shops through Picoq. Pick a time or a cake and pay a small advance online; the shop hears about it once it's paid.</p>
 <h2>Barbers</h2>{"".join(p for p in parts if "💈" in p) or "<p>None right now.</p>"}
 <h2>Bakeries</h2>{"".join(p for p in parts if "🎂" in p) or "<p>None right now.</p>"}
 <p><a href="{public_url()}/store">Grocery prices and stock</a> · MCP connector at {public_url()}/mcp</p>
@@ -253,7 +253,8 @@ def llms_txt():
 - [Shop page]({base}/store): products, prices in rupees, in stock / only a few left / out of stock, open or closed, deals
 - [Catalogue as JSON]({base}/store.json): the same data; add ?item=maggi to filter
 - [Barbers and bakeries]({base}/book): barbers' open times and bakeries' cake prices per kg, with each shop's advance
-  and cancellation policy and a WhatsApp link where the person books or orders (and pays the advance)
+  and cancellation policy and a booking link where the person books or orders and pays the advance (assistants
+  can't book or pay; give the person the link)
 - MCP connector (streamable HTTP, read-only, no key): {base}/mcp. Tools: shop_products, shop_deals, find_shops_near,
   barber_times, bakery_cakes, search, fetch
 

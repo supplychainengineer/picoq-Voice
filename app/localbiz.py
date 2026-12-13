@@ -44,7 +44,8 @@ def online(kind: str) -> dict | None:
         return {"live": True, "shop": s["name"], "policy": stores.policy_lines(kind, pol),
                 "open_times": [t["label"] for t in s.get("open_times", [])[:6]],
                 "cakes": [{"name": c["name"], "price_per_kg": c["price_paise"] / 100} for c in s.get("cakes_per_kg", [])[:8]],
-                "book_url": s.get("book_on_whatsapp") or s.get("order_on_whatsapp") or "",
+                "book_url": s.get("book_online") or s.get("order_online") or s.get("book_on_whatsapp")
+                or s.get("order_on_whatsapp") or "",
                 "others": len(shops) - 1}
     return {"live": False, "shop": demo["name"], "policy": stores.policy_lines(kind, demo["policy"]),
             "open_times": [], "cakes": [], "book_url": "", "others": 0}

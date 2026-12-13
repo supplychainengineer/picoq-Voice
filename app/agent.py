@@ -17,8 +17,9 @@ INSTRUCTIONS = ("Picoq: shops in Gowribidanur (Gauribidanur), Karnataka, India. 
                 "or a kind of shop (milk, petrol, vegetables, fruits, flowers, bakery, grocery); shop_products for what "
                 f"{nearby.own_shop()[0]} sells, its prices, whether it's in stock and whether the shop is open now; shop_deals for "
                 "its current deals. Stock is live from the shop's own records. barber_times gives barbers' open times and "
-                "bakery_cakes bakeries' whole-cake prices, each with the advance/cancellation policy and a WhatsApp link: "
-                "give the person that link to book or order (assistants can't book for them). "
+                "bakery_cakes bakeries' whole-cake prices, each with the advance/cancellation policy and a book_online / "
+                "order_online link: give the person that link, where they pick the time or cake and pay the advance "
+                "(you can't book or pay for them). "
                 "Distances are straight-line. Give the map link with each shop.")
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 TOOLS = [
@@ -48,11 +49,13 @@ TOOLS = [
      "annotations": READ_ONLY},
     {"name": "barber_times", "title": "Barber open times in Gowribidanur",
      "description": "Barbers in Gowribidanur with their next open times, the advance to hold a slot, the booking charge and "
-                    "cancellation fee, and a WhatsApp link where the person books and pays. You can't book for them.",
+                    "cancellation fee, and a book_online link: a page where the person picks the time and pays the "
+                    "advance. Give them that link; you can't book or pay for them.",
      "inputSchema": {"type": "object", "properties": {}}, "annotations": READ_ONLY},
     {"name": "bakery_cakes", "title": "Cake orders from Gowribidanur bakeries",
      "description": "Bakeries in Gowribidanur with whole-cake prices per kg (normal, premium, photo, custom), how many hours "
-                    "ahead to order, the advance and cancellation policy, and a WhatsApp link where the person orders.",
+                    "ahead to order, the advance and cancellation policy, and an order_online link: a page where the "
+                    "person orders and pays the advance. Give them that link; you can't order for them.",
      "inputSchema": {"type": "object", "properties": {}}, "annotations": READ_ONLY},
     {"name": "shop_deals", "title": "This shop's deals",
      "description": f"Deals {nearby.own_shop()[0]} published (the owner says 'clear the shampoos' and publishes one), newest first.",
