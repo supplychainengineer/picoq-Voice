@@ -62,6 +62,8 @@ def _score(words: str, alias: str) -> float:
         close = [_ratio(x, a[0]) for x in w if len(x) >= 4 and x[0] == a[0][0]]
         if close and max(close) >= 0.8:
             ratio = max(ratio, max(close) * 0.95)
+    if len(w) == 1 and len(a) == 1 and max(len(words), len(alias)) <= 6 and ratio < 0.7:
+        ratio *= 0.8        # "beans" isn't "bella": in words this short, three letters alike is chance
     return ratio
 
 
@@ -405,3 +407,257 @@ def category_of(text: str) -> str | None:
         if _has(t, {w.casefold() for w in words.split("|")}):
             return cat
     return None
+
+
+# --- a listening session ---------------------------------------------------------------------------------------------
+# From "Start listening" until stop, Picoq only listens. Each piece of speech is turned into item lines for a quiet
+# draft list; anything that isn't an item, a stock entry or a question for Picoq is dropped without a word. A line
+# that is clearly an item but has one unclear part keeps what was understood and carries one short question
+# ("Colgate: which size?", "2 kg of what?"), held until the shopkeeper stops. Nothing is saved here.
+
+def _unit_words(spec: str) -> dict[str, str]:
+    return {w: unit for unit, words in spec.items() for w in words.split("|")}
+
+
+UNITS = _unit_words({
+    "kg": "kg|kgs|kilo|kilos|kilogram|kilograms|ಕೆಜಿ|ಕೇಜಿ|ಕಿಲೋ|ಕಿಲೊ|ಕೆ.ಜಿ|కేజీ|కేజి|కిలో|కిలోలు|किलो|केजी",
+    "g": "g|gm|gms|gram|grams|gramu|ಗ್ರಾಂ|ಗ್ರಾಮ್|గ్రాము|గ్రాములు|ग्राम",
+    "l": "l|ltr|litre|liter|litres|liters|ಲೀಟರ್|లీటర్|लीटर",
+    "ml": "ml|ಎಂಎಲ್",
+    "packet": "pack|packs|packet|packets|ಪ್ಯಾಕೆಟ್|ప్యాకెట్|पैकेट",
+    "dozen": "dozen|ಡಜನ್|డజను|డజన్|दर्जन",
+})
+MEASURE = {"kg": ("g", 1000), "g": ("g", 1), "l": ("ml", 1000), "ml": ("ml", 1)}
+# a question for Picoq, as opposed to talk with a customer ("come today" isn't "how much did I sell today?")
+Q_CUE = lang.QUESTION | lang._words("what|how|which|should|did|tell|show|yenu|enu|ಏನು|yaava|ಯಾವ|emi|ఏమి|ఏం|ఏది|"
+                                    "kya|क्या|kaun|कौन|batao|बताओ|helu|ಹೇಳು|ಹೇಳಿ|cheppu|చెప్పు")
+HELD = {"price", "new_product", "clear"}
+# "close the day" said plainly; "tomorrow" alone is just as often "come tomorrow" to a customer
+CLOSE_SAID = lang._words("close the day|close day|day summary|daily summary|end of day|briefing|ಇವತ್ತಿನ ಲೆಕ್ಕ|ದಿನದ ಲೆಕ್ಕ|"
+                         "ఈరోజు లెక్క|आज का हिसाब|din ka hisaab")            # asked during a session: answered once it ends
+
+
+def _size_of(name: str) -> tuple[str, float] | None:
+    """'Colgate Strong Teeth 100g' -> ('g', 100); 'Tata Salt 1kg' -> ('g', 1000)."""
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b", name.casefold())
+    if not m:
+        return None
+    dim, f = MEASURE[m.group(2)]
+    return dim, float(m.group(1)) * f
+
+
+def _session_groups(text: str) -> tuple[list[dict], str]:
+    """Number runs, units and words in the order they were said. A number followed by words starts an item; a number
+    with a weight after the words ("Colgate 100 grams") is kept as that item's size, checked against the shop's
+    list later; a weight with no words ("2 kg") is an item with no name."""
+    toks = [t for t in _tokens(text) if t != ","]
+    skip = (lang.FILLER | lang.AT | lang.STOCK_IN) - set(UNITS)
+    out: list[dict] = []
+    cur: dict | None = None
+    payment, i, after_total = "", 0, False
+
+    def word_follows(j: int) -> bool:
+        nxt = next((x for x in toks[j:] if x not in skip), None)
+        return (nxt is not None and lang.number(nxt) is None and nxt not in UNITS and nxt not in lang.PAYMENT
+                and nxt not in lang.TOTAL and nxt != "₹")
+
+    while i < len(toks):
+        t = toks[i]
+        if t in lang.PAYMENT:
+            payment = lang.PAYMENT[t]
+            i += 1
+            continue
+        if t in lang.TOTAL:
+            after_total = True
+            i += 1
+            continue
+        if lang.number(t) is not None or t == "₹":
+            run, digits = [], False
+            while i < len(toks) and (lang.number(toks[i]) is not None or toks[i] == "₹"):
+                is_digit = bool(re.fullmatch(r"\d+(\.\d+)?", toks[i]))
+                if run and (is_digit or digits):        # "20 82" is two numbers; only spoken words combine
+                    break
+                if toks[i] != "₹":
+                    run.append(lang.number(toks[i]))
+                    digits = is_digit
+                i += 1
+            unit = UNITS.get(toks[i]) if i < len(toks) else None
+            if unit:
+                i += 1
+            if not run:
+                continue
+            value = lang.combine(run)
+            if after_total:                     # "total 475": the bill's total, not an item
+                after_total = False
+                continue
+            if word_follows(i):                 # "2 kg salt", "eradu Colgate": a new item starts here
+                cur = {"qty": value, "unit": unit, "words": [], "after": [], "size": None}
+                out.append(cur)
+            elif cur is not None and cur["words"] and unit in MEASURE and cur["size"] is None:
+                cur["size"] = (value, unit)     # "2 Colgate 100 grams": the pack, or a weight said after the name
+            elif unit in MEASURE or unit in ("packet", "dozen"):
+                cur = {"qty": value, "unit": unit, "words": [], "after": [], "size": None}
+                out.append(cur)                 # "2 kg" and nothing else: an item without a name
+            elif cur is not None and cur["words"]:
+                cur["after"].append(value)      # "Lux 2" or "at 82 each"
+            continue
+        i += 1
+        if t in skip:
+            continue
+        if cur is None or cur["after"] or cur["size"] is not None:
+            cur = {"qty": None, "unit": None, "words": [], "after": [], "size": None}   # a name said before (or without) a number
+            out.append(cur)
+        cur["words"].append(t)
+    return out, payment
+
+
+def _best_prefix(words: list[str], aliases, by_id) -> tuple[dict, int]:
+    """The product named at the start of the words, and how many words name it. Talk that runs on after an item
+    ("1 Lux soap, Ramesh come tomorrow") is left over and dropped."""
+    best, best_k, best_s = None, 0, -1.0
+    for k in range(min(len(words), 5), 0, -1):
+        m = match(" ".join(words[:k]), aliases, by_id)
+        s = m["product"]["score"] if m["status"] == "matched" else (m["options"][0]["score"] if m["options"] else 0)
+        if s > best_s + 1e-9:
+            best, best_k, best_s = m, k, s
+    return best, best_k
+
+
+def _family(p: dict, products: list[dict]) -> list[dict]:
+    """Products of the same brand: 'Colgate Charcoal 240g' and 'Colgate Strong Teeth 100g'."""
+    first = p["name"].casefold().split()[0]
+    return [q for q in products if q["name"].casefold().split()[0] == first]
+
+
+def _qty_in(p: dict, value: float, unit: str | None) -> float:
+    """How many of the product a spoken amount is: '2 kg' of 'Tata Salt 1kg' is 2; '500 g' of 'Sugar 1kg' is 0.5;
+    '2 kg' of tomatoes sold by the kilo is 2."""
+    if unit in MEASURE:
+        dim, base = MEASURE[unit]
+        if (p.get("unit") or "") in ("kg", "l"):
+            return round(value * base / 1000, 3)
+        size = _size_of(p["name"])
+        if size and size[0] == dim and size[1]:
+            return round(value * base / size[1], 3)
+    return value
+
+
+def _said(value, unit) -> str:
+    return f"{_n(value)} {unit}" if unit else _n(value)
+
+
+def session(text: str, products: list[dict], aliases: list[tuple[int, str]], lang_code: str = "") -> dict:
+    """One piece of speech during a listening session -> {'lines': [...], 'question': text or None, 'control': yes/no}.
+    Irrelevant talk gives no lines, no question and no reply. When unsure, it's treated as talk."""
+    code = lang_code if lang_code in ("kn", "te", "hi", "en") else lang.detect_lang(text)
+    out = {"lang": code, "heard": text.strip(), "lines": [], "question": None, "control": None, "payment": ""}
+    t = _norm(text)
+    if not t:
+        return out
+    kind = intent(text)
+    toks = [x for x in t.split() if x != ","]
+    if kind in ("yes", "no"):
+        out["control"] = kind
+        return out
+    if kind.startswith("ask_") or kind in HELD:
+        cue = (_has(t, Q_CUE) or kind in ("ask_best", "ask_period") or kind in HELD
+               or (kind == "ask_close" and _has(t, CLOSE_SAID)))
+        if kind != "ask_bill" and cue and len(toks) <= 14:     # "how much is it?" at the counter is the customer's
+            out["question"] = text.strip()
+        return out
+    if kind not in ("sale", "stock_in"):
+        return out                                  # small talk, credit, undo, greetings: not for this list
+    by_id = {p["id"]: p for p in products}
+    has_number = any(lang.number(x) is not None for x in toks if x not in lang.QUESTION_FILLER)   # "do I have": not two
+    if _has(t, lang.QUESTION) and not has_number:   # "how much Colgate do I have"
+        if _product_question(text, by_id, aliases) and len(toks) <= 10:
+            out["question"] = text.strip()
+        return out
+    groups_, out["payment"] = _session_groups(text)
+    for g in groups_:
+        out["lines"] += _session_lines(g, kind, products, by_id, aliases, code)
+    return out
+
+
+def _session_lines(g: dict, kind: str, products, by_id, aliases, code) -> list[dict]:
+    said_qty = g["qty"] is not None
+    if not g["words"]:
+        if said_qty and g["unit"]:                  # "2 kg": an amount without the item
+            said = _said(g["qty"], g["unit"])
+            return [{"kind": kind, "status": "ask", "qty": g["qty"], "unit": g["unit"], "said": said, "heard": said,
+                     "options": [], "question": lang.say("s_what", code, said=said),
+                     "question_en": lang.say("s_what", "en", said=said)}]
+        return []
+    m, k = _best_prefix(g["words"], aliases, by_id)
+    heard = " ".join(g["words"][:k])
+    after = list(g["after"])
+    if not said_qty:
+        # a name with no number: only when the whole phrase is the product ("Lux soap"), never a product word
+        # picked out of a sentence ("tea" in "Ramesh, get me tea")
+        if m["status"] != "matched" and g["size"] and len(g["words"]) <= 3:   # "rava eradu kg": an item, not on the list
+            said = _said(*g["size"])
+            heard = " ".join(g["words"])
+            return [{"kind": kind, "status": "ask", "qty": g["size"][0], "unit": g["size"][1], "said": said, "heard": heard,
+                     "options": m["options"], "question": lang.say("s_new", code, heard=heard),
+                     "question_en": lang.say("s_new", "en", heard=heard)}]
+        if m["status"] != "matched" or k != len(g["words"]) or len(g["words"]) > 4:
+            return []
+        names = {w for pid, a in aliases if pid == m["product"]["id"] for w in a.split()}
+        if m["product"]["score"] < 0.97 and not set(g["words"]) <= names:
+            return []
+        qty = after.pop(0) if after and (kind == "stock_in" or len(after) >= 2 or after[0] <= 24) else 1
+    else:
+        qty = g["qty"]
+    unit, size = g["unit"], g["size"]
+    line = {"kind": kind, "qty": qty, "unit": unit, "said": _said(qty, unit) if unit else "", "heard": heard,
+            "options": m["options"]}
+    if kind == "stock_in":
+        line["unit_cost"] = after[0] if after else None     # "received 20 Colgate at 82": kept while a size is asked
+    extra: list[dict] = []
+    if m["status"] == "matched":
+        p = by_id[m["product"]["id"]]
+        fam = _family(p, products)
+        if size:
+            dim, base = MEASURE[size[1]]
+            fit = [q for q in fam if _size_of(q["name"]) == (dim, size[0] * base)]
+            if fit:
+                p = fit[0]
+                line["heard"] = f"{heard} {_said(*size)}"     # "colgate 100 g": the size picked the pack
+            elif not said_qty:                      # "sakkare eradu kg": the weight after the name is how much
+                qty, unit = size
+                line.update(qty=qty, unit=unit, said=_said(qty, unit))
+            elif len(fam) > 1:
+                return [_ask_size(line, p, fam, code)]
+            elif size[1] in ("kg", "l"):            # "1 Lux soap 2 kg": the 2 kg was another item, unnamed
+                said = _said(*size)
+                extra.append({"kind": kind, "status": "ask", "qty": size[0], "unit": size[1], "said": said,
+                              "heard": said, "options": [], "question": lang.say("s_what", code, said=said),
+                              "question_en": lang.say("s_what", "en", said=said)})
+        elif len(fam) > 1 and set(heard.split()) <= {fam[0]["name"].casefold().split()[0]}:
+            return [_ask_size(line, p, fam, code)]  # "2 Colgate": the shop has two sizes
+        line.update(status="ok", product_id=p["id"], name=p["name"], qty=_qty_in(p, qty, unit))
+        line["unit_price"] = p["price"]
+        if kind == "sale" and after:
+            # "2 Maggi for 30": the money taken for that line, when it's near the list price (else it's talk or a total)
+            calc = line["qty"] * p["price"]
+            if calc and 0.6 * calc <= after[-1] <= 1.5 * calc:
+                line.update(unit_price=round(after[-1] / line["qty"], 2), said_amount=after[-1])
+        return [line] + extra
+    # clearly an item (a number and a unit, or close to a product) but not one Picoq can name for sure
+    near = m["options"] and m["options"][0]["score"] >= 0.6
+    if m["status"] == "unclear" and (near or unit):
+        line.update(status="ask", question=lang.say("s_which", code, heard=heard),
+                    question_en=lang.say("s_which", "en", heard=heard))
+        return [line]
+    if unit and len(g["words"]) <= 3:
+        line.update(status="ask", heard=" ".join(g["words"]), question=lang.say("s_new", code, heard=" ".join(g["words"])),
+                    question_en=lang.say("s_new", "en", heard=" ".join(g["words"])))
+        return [line]
+    return []                                       # "2 minutes", "5 o'clock": talk, not an item
+
+
+def _ask_size(line: dict, p: dict, fam: list[dict], code: str) -> dict:
+    brand = p["name"].split()[0]
+    line.update(status="ask", question=lang.say("s_size", code, name=brand), question_en=lang.say("s_size", "en", name=brand),
+                options=[{"id": q["id"], "name": q["name"], "score": 1.0} for q in fam])
+    return line

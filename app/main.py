@@ -58,7 +58,7 @@ async def public_face(request: Request, call_next):
         return await call_next(request)
     response = await call_next(request)
     if request.method == "POST" and request.url.path.startswith("/api/") and response.status_code < 400 \
-            and request.url.path not in ("/api/understand", "/api/stt", "/api/tts", "/api/bill", "/api/learn") \
+            and request.url.path not in ("/api/understand", "/api/session", "/api/stt", "/api/tts", "/api/bill", "/api/learn") \
             and db.STORE.get() == stores.DEFAULT:   # the public store page is the kirana's
         storefront.changed()
     return response
@@ -179,6 +179,19 @@ def understand(h: Heard):
             out.update(_answer(con, h.text, out, code))
         out["reply_en"] = _english(con, h.text, out)
         return out
+
+
+class Said(BaseModel):
+    text: str = Field(max_length=1000)
+    lang: str = ""
+
+
+@app.post("/api/session")
+def session_piece(s: Said):
+    """One piece of speech during a listening session: item lines for the quiet draft list, a question held for the
+    end, or nothing at all (talk with a customer, a phone call). Never a reply, never an error. Nothing is saved."""
+    with db.connect() as con:
+        return parse.session(s.text, db.products(con), db.aliases(con), s.lang)
 
 
 def _answer(con, text: str, out: dict, code: str) -> dict:
