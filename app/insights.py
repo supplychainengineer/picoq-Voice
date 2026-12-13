@@ -5,8 +5,11 @@
 - reorder: products that earn well and have under 7 days of stock left, with a quantity for 14 days
 - today:   sales, profit and number of bills since midnight
 - clear:   a price for stuck stock that keeps a 5% margin, or a bundle with a fast seller
+- close:   the evening briefing: today against a usual day, what spoils tonight, tomorrow's order for perishables
+           (and packaged goods about to run out), and what ordering that way would have saved in the last 4 weeks
 """
 import json
+import math
 from datetime import timedelta
 
 from . import db, lang
@@ -68,7 +71,7 @@ def reorder(con, code: str) -> dict:
     rows = []
     for p in db.products(con):
         s = sold.get(p["id"])
-        if not s or s["qty"] <= 0 or p["category"] == "service":
+        if not s or s["qty"] <= 0 or p["category"] == "service" or p["shelf_days"]:
             continue
         per_day = s["qty"] / WINDOW_DAYS
         days_left = p["stock"] / per_day
@@ -304,9 +307,12 @@ def inventory(con) -> dict:
 
 def sourcing(con) -> dict:
     """What to buy next (14 days of stock for what earns and runs low), what it costs, and the last deliveries."""
-    cost = {p["name"]: p["cost"] for p in db.products(con)}
-    buy = [{"name": r["name"], "qty": r["order"], "days_left": r["days_left"], "cost": round(r["order"] * cost[r["name"]])}
-           for r in reorder(con, "en")["table"]]
+    products = db.products(con)
+    cost = {p["name"]: p["cost"] for p in products}
+    _, fresh_order = plan(con, products, _daily_qty(con, 35), db.now()) if any(p["shelf_days"] for p in products) else ([], [])
+    buy = [{"name": r["name"], "qty": r["qty"], "unit": r["unit"], "days_left": "tomorrow", "cost": r["cost"]} for r in fresh_order]
+    buy += [{"name": r["name"], "qty": r["order"], "days_left": r["days_left"], "cost": round(r["order"] * cost[r["name"]])}
+            for r in reorder(con, "en")["table"]]
     rows = con.execute("""
         SELECT e.id, e.at, e.total, l.qty, p.name FROM entries e
         JOIN lines l ON l.entry_id = e.id JOIN products p ON p.id = l.product_id
@@ -322,3 +328,212 @@ def sourcing(con) -> dict:
 
 def areas(con, capacity: dict | None = None) -> dict:
     return {"occupancy": occupancy(con, capacity), "inventory": inventory(con), "sourcing": sourcing(con)}
+
+
+# --- close the day: what happened, what spoils tonight, what to order for tomorrow, and what that saves --------------
+BACKTEST_DAYS = 28
+
+
+def _daily_qty(con, days: int) -> dict[int, dict]:
+    """Each product's sales by day ({pid: {'2026-12-01': 12.5, ...}}) for the last `days` days and today."""
+    since = (db.now().date() - timedelta(days=days)).isoformat()
+    out: dict[int, dict] = {}
+    for r in con.execute("SELECT l.product_id pid, substr(e.at,1,10) day, SUM(l.qty) qty FROM lines l JOIN entries e ON e.id=l.entry_id "
+                         "WHERE e.kind='sale' AND e.undone=0 AND e.at>=? GROUP BY pid, day", (since,)):
+        out.setdefault(r["pid"], {})[r["day"]] = r["qty"]
+    return out
+
+
+def _forecast(hist: dict, day) -> float:
+    """Expected sales on `day`: the same weekday in the last 4 weeks, blended with the last 7 days before it."""
+    same = [hist.get((day - timedelta(days=7 * k)).isoformat(), 0) for k in range(1, 5)]
+    recent = [hist.get((day - timedelta(days=k)).isoformat(), 0) for k in range(1, 8)]
+    return 0.6 * sum(same) / 4 + 0.4 * sum(recent) / 7
+
+
+def _buffer(p) -> float:
+    """How much over tomorrow's expected sales to keep on the shelf. Greens that rot overnight: a little; onions
+    that keep for weeks: two days' worth, since a spare kilo costs nothing and an empty basket loses customers.
+    Set by replaying 4 weeks of the sample shop (most profit after waste and missed sales)."""
+    shelf = p["shelf_days"] or 99
+    return 1.2 if shelf <= 1 else 1.35 if shelf <= 2 else 1.6 if shelf <= 5 else 2.2
+
+
+def _order_qty(p, need: float) -> float:
+    if need <= 0:
+        return 0
+    if p["unit"] == "piece":
+        return math.ceil(need / 10) * 10
+    return math.ceil(need)
+
+
+def batches(con, p) -> list[tuple]:
+    """What's on the shelf, by the day it came in (first in, first out): [(date or None, qty)]. None: no record."""
+    left, out = p["stock"], []
+    for r in con.execute("SELECT substr(e.at,1,10) day, l.qty FROM lines l JOIN entries e ON e.id=l.entry_id "
+                         "WHERE e.kind='stock_in' AND e.undone=0 AND l.product_id=? ORDER BY e.at DESC, e.id DESC", (p["id"],)):
+        if left <= 1e-9:
+            break
+        take = min(left, r["qty"])
+        out.append((db.date.fromisoformat(r["day"]), take))
+        left -= take
+    if left > 1e-9:
+        out.append((None, left))
+    return out
+
+
+def _qty(q: float, unit: str) -> str:
+    unit = {"bunch": " bunches", "dozen": " dozen", "piece": "", "kg": " kg"}.get(unit, "") if q != 1 else \
+        {"bunch": " bunch", "dozen": " dozen", "piece": "", "kg": " kg"}.get(unit, "")
+    return f"{q:g}{unit}"
+
+
+def backtest(con, perishables: list[dict], hist: dict) -> dict | None:
+    """The last 4 weeks again, buying what Picoq would have said each morning, against the same sales.
+
+    Compares what was really thrown away (the waste book) with what would have been, and counts the sales Picoq's
+    smaller orders would have missed (profit lost), so the saving shown is net of them.
+    """
+    today = db.now().date()
+    start = today - timedelta(days=BACKTEST_DAYS)
+    bought = {r["product_id"] for r in con.execute(
+        "SELECT DISTINCT l.product_id FROM lines l JOIN entries e ON e.id=l.entry_id WHERE e.kind='stock_in' AND e.at>=?",
+        (start.isoformat(),))}
+    items = [p for p in perishables if p["id"] in bought]
+    if not items:
+        return None
+    actual = con.execute("SELECT COALESCE(SUM(qty*unit_cost),0) FROM waste WHERE at>=? AND at<?",
+                         (start.isoformat(), today.isoformat())).fetchone()[0]
+    sim_waste = missed_profit = sim_cost = 0.0
+    for p in items:
+        h = hist.get(p["id"], {})
+        shelf = p["shelf_days"]
+        stock: list[list] = []
+        for k in range(BACKTEST_DAYS):
+            day = start + timedelta(days=k)
+            usable = sum(q for d, q in stock)
+            buy = _order_qty(p, _forecast(h, day) * _buffer(p) - usable)
+            if buy:
+                stock.append([day, buy])
+                sim_cost += buy * p["cost"]
+            want = h.get(day.isoformat(), 0)
+            for b in stock:
+                take = min(b[1], want)
+                b[1] -= take
+                want -= take
+            missed_profit += want * (p["price"] - p["cost"])
+            keep = []
+            for b in stock:
+                if b[1] > 1e-9 and (day - b[0]).days + 1 >= shelf:
+                    sim_waste += b[1] * p["cost"]
+                elif b[1] > 1e-9:
+                    keep.append(b)
+            stock = keep
+    saved = actual - sim_waste - missed_profit
+    return {"days": BACKTEST_DAYS, "waste_actual": round(actual), "waste_picoq": round(sim_waste),
+            "missed_profit": round(missed_profit), "saved": round(saved), "saved_month": round(saved * 30 / BACKTEST_DAYS)}
+
+
+def plan(con, products: list[dict], hist: dict, now) -> tuple[list, list]:
+    """For perishables: what spoils tonight (after the rest of today's expected sales), and tomorrow's order."""
+    today, tomorrow = now.date(), now.date() + timedelta(days=1)
+    spoil, order = [], []
+    for p in (x for x in products if x["shelf_days"]):
+        shelf = p["shelf_days"]
+        h = hist.get(p["id"], {})
+        # what's still to sell before closing, taken from the oldest stock first
+        still = _forecast(h, today) * _share_left(now)
+        lots = []
+        for d, q in sorted(batches(con, p), key=lambda b: b[0] or today):
+            take = min(q, still)
+            still -= take
+            if q - take > 1e-9:
+                lots.append((d, q - take))
+        gone = sum(q for d, q in lots if d is not None and (today - d).days + 1 >= shelf)
+        step = 0.5 if p["unit"] == "kg" else 1
+        gone = math.floor(gone / step + 1e-9) * step
+        good_tomorrow = sum(q for d, q in lots if d is None or (tomorrow - d).days + 1 <= shelf)
+        if gone > 1e-9:
+            spoil.append({"name": p["name"], "qty": round(gone, 2), "unit": p["unit"], "value": round(gone * p["cost"]),
+                          "sell_at": max(math.ceil(p["cost"] * 0.8), round(p["price"] * 0.6)), "price": p["price"],
+                          "product_id": p["id"]})
+        f = _forecast(hist.get(p["id"], {}), tomorrow)
+        qty = _order_qty(p, f * _buffer(p) - good_tomorrow)
+        if qty:
+            order.append({"name": p["name"], "qty": qty, "unit": p["unit"], "cost": round(qty * p["cost"]),
+                          "expect": round(f, 1), "have": round(good_tomorrow, 2)})
+    order.sort(key=lambda r: -r["cost"])
+    spoil.sort(key=lambda r: -r["value"])
+    return spoil, order
+
+
+def close(con, code: str = "en") -> dict:
+    """The owner's evening briefing: today against a usual day, what spoils tonight, tomorrow's order, and the saving."""
+    now = db.now()
+    today, tomorrow = now.date(), now.date() + timedelta(days=1)
+    products = db.products(con)
+    hist = _daily_qty(con, 35)
+
+    # today, against the same weekday of the last 4 weeks
+    sales = _daily_sales(con, today - timedelta(days=28), today + timedelta(days=1))
+    t = sales.get(today.isoformat(), EMPTY_SALES)
+    # a usual same weekday up to this time of day, so the afternoon isn't compared with a whole day
+    clock = now.strftime("%H:%M")
+    usual_rev = sum(con.execute("SELECT COALESCE(SUM(total),0) FROM entries WHERE kind='sale' AND undone=0 "
+                                "AND substr(at,1,10)=? AND substr(at,12,5)<=?",
+                                ((today - timedelta(days=7 * k)).isoformat(), clock)).fetchone()[0] for k in range(1, 5)) / 4
+    pct = round((t["revenue"] - usual_rev) / usual_rev * 100) if usual_rev else None
+    top = sorted(((p, hist.get(p["id"], {}).get(today.isoformat(), 0)) for p in products), key=lambda x: -x[1] * x[0]["price"])
+    top = [{"name": p["name"], "qty": q, "unit": p["unit"], "sales": round(q * p["price"])} for p, q in top[:3] if q]
+
+    perishables = [p for p in products if p["shelf_days"]]
+    spoil, order = plan(con, products, hist, now)
+    # packaged goods that will run out within a couple of days ride along with tomorrow's order
+    low = [r for r in reorder(con, "en")["table"] if r["days_left"] < 3]
+    outcome = backtest(con, perishables, hist) if perishables else None
+
+    wd = lang.weekday(tomorrow.weekday(), code)
+    if pct is None or abs(pct) < 5:
+        cmp = lang.say("close_same", code, wd=lang.weekday(today.weekday(), code))
+    else:
+        cmp = lang.say("close_more" if pct > 0 else "close_less", code, pct=abs(pct), wd=lang.weekday(today.weekday(), code))
+    parts = [lang.say("close_today", code, s=lang.rupees(t["revenue"]), b=t["bills"], cmp=cmp) if t["bills"]
+             else lang.say("close_none_yet", code)]
+    if spoil:
+        parts.append(lang.say("close_spoil", code, items=", ".join(_qty(r["qty"], r["unit"]) + " " + _short(r["name"]) for r in spoil[:3])))
+    if order:
+        parts.append(lang.say("close_order", code, wd=wd, c=lang.rupees(sum(r["cost"] for r in order)),
+                              items=", ".join(_qty(r["qty"], r["unit"]) + " " + _short(r["name"]) for r in order[:4])))
+    elif perishables:
+        parts.append(lang.say("close_no_order", code))
+    if outcome and outcome["saved_month"] > 0:
+        parts.append(lang.say("close_saved", code, m=lang.rupees(outcome["saved_month"])))
+    return {
+        "reply": " ".join(parts),
+        "date": today.isoformat(), "tomorrow": tomorrow.isoformat(), "tomorrow_name": lang.weekday(tomorrow.weekday(), "en"),
+        "today": {**t, "usual": round(usual_rev), "pct": pct, "top": top},
+        "spoil": spoil, "spoil_value": sum(r["value"] for r in spoil),
+        "order": order, "order_total": sum(r["cost"] for r in order),
+        "low": [{"name": r["name"], "qty": r["order"], "days_left": r["days_left"]} for r in low[:5]],
+        "outcome": outcome, "perishables": len(perishables),
+        "table": [{"name": r["name"], "order": _qty(r["qty"], r["unit"]), "cost": r["cost"]} for r in order],
+        "columns": ["name", "order", "cost"],
+    }
+
+
+def _share_left(now) -> float:
+    """Roughly how much of a day's sales still comes after this time: most shops sell in a morning and an
+    evening rush, so at noon about half the day is still to come."""
+    from .fresh import HOURS, HOUR_WEIGHT
+    left = sum(w for h, w in zip(HOURS, HOUR_WEIGHT) if h > now.hour)
+    left += next((w for h, w in zip(HOURS, HOUR_WEIGHT) if h == now.hour), 0) * (1 - now.minute / 60)
+    return left / sum(HOUR_WEIGHT)
+
+
+def throw(con, product_id: int, qty: float) -> dict:
+    """Write spoiled stock off: out of the stock, into the waste book at cost."""
+    p = next(x for x in db.products(con) if x["id"] == product_id)
+    qty = min(qty, max(0, p["stock"]))
+    con.execute("INSERT INTO waste(product_id,qty,unit_cost,at) VALUES(?,?,?,?)", (product_id, qty, p["cost"], db.now().isoformat()))
+    con.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, product_id))
+    return {"name": p["name"], "qty": qty, "value": round(qty * p["cost"])}

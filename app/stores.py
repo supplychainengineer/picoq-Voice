@@ -35,6 +35,11 @@ BAKERY = [
     ("Tea", "service", 5, 15, None, 9999, 20.0, "tea|chai|ಟೀ|టీ|चाय"),
 ]
 
+# how many days these keep (the vegetable shop's own list is in app/fresh.py): milk is sold the day it comes,
+# puffs the day they're baked. Tomorrow's order and the spoiling list in the close-the-day briefing use it.
+SHELF = {"Nandini Milk 500ml": 1, "Nandini Curd 500g": 3, "Veg Puff": 1, "Egg Puff": 1, "Cup Cake": 2,
+         "Black Forest Pastry": 2, "Honey Cake (piece)": 3, "Big Bread": 3, "Birthday Cake 1kg": 2}
+
 STORES = {
     "kirana": {"name": "Sample Kirana", "kind": "kirana", "emoji": "🛒", "tagline": "Voice for kirana shops",
                "examples": [["Record a sale", "eradu Colgate ondu Lux 475 UPI"],
@@ -56,13 +61,19 @@ STORES = {
                             ["Ask what sells", "What made me the most money this month?"]],
                "placeholder": "e.g. 4 puff 2 tea, 110 cash",
                "policy": {"advance_pct": 30, "booking_fee_paise": 500, "cancel_fee_paise": 5000}},
+    "fresh": {"name": "Sample Fresh", "kind": "fresh", "emoji": "🥬", "tagline": "Voice for vegetable shops",
+              "examples": [["Record a sale", "ondu kg tomato ardha kg beans 65 UPI"],
+                           ["Close the day", "Close the day"],
+                           ["Tomorrow's order", "What should I order for tomorrow?"]],
+              "placeholder": "e.g. 1 kg tomato, 30 cash"},
 }
 DEFAULT = "kirana"
 
 
 def sample(key: str):
     from . import db
-    return {"kirana": db.SAMPLE, "barber": BARBER, "bakery": BAKERY}[key]
+    from .fresh import FRESH
+    return {"kirana": db.SAMPLE, "barber": BARBER, "bakery": BAKERY, "fresh": FRESH}[key]
 
 
 def rupees(paise: int) -> str:

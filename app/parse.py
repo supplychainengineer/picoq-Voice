@@ -131,7 +131,7 @@ def intent(text: str) -> str:
             return "ask_best"
         if period_of(t) and _has(t, lang.SALES_WORDS) and not _has(t, lang.MOST):
             return "ask_period"
-    for kind in ("profit", "stuck", "reorder", "today"):
+    for kind in ("close", "profit", "stuck", "reorder", "today"):
         if _has(t, lang.ASK[kind]) and not numbers:
             return "ask_" + kind
     if _has(t, lang.CLEAR):

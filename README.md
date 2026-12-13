@@ -142,10 +142,10 @@ per 10 minutes. The key file is served at `/<key>.txt`.
 
 **ChatGPT and Claude connectors.** `/mcp` also has `search` and `fetch`, the pair ChatGPT connectors look for.
 
-## One Picoq, three businesses (demo)
+## One Picoq, four businesses (demo)
 
-The buttons at the top of the page switch between **Kirana**, **Barber** and **Bakery**. Each has its own book: a
-separate SQLite file next to `PICOQ_DB` (`picoq-barber.db`, `picoq-bakery.db`) with 60 days of made-up sales, so
+The buttons at the top of the page switch between **Kirana**, **Barber**, **Bakery** and **Vegetables**. Each has its
+own book: a separate SQLite file next to `PICOQ_DB` (`picoq-barber.db`, `picoq-bakery.db`, `picoq-fresh.db`) with 60 days of made-up sales, so
 the same voice commands and questions work for each ("eradu cutting ondu shave 250 UPI", "mooru puff eradu tea 90
 cash", "what made me the most money?"). Services (haircut, tea) have no stock and are left out of the stock alerts.
 
@@ -153,3 +153,27 @@ The barber and the bakery also show **online bookings on WhatsApp**: the advance
 policy, and (with `PICOQ_LOCAL_PUBLIC_URL` set to Picoq Local's address) the live open times or cake prices and a
 "Book on WhatsApp" link. The connector at `/mcp` has the same as `barber_times` and `bakery_cakes`, so ChatGPT and
 Claude can tell people where to book. Assistants can't book: the customer books and pays on WhatsApp.
+
+## Close the day (perishables)
+
+Every evening an owner needs three answers: how did today go, what goes bad tonight, and how much to buy at the market
+tomorrow. The **Close the day** panel (and the voice question: "close the day", "what should I order for tomorrow?",
+"ನಾಳೆಗೆ ಏನು ತರಿಸಬೇಕು", "రేపటికి ఏం తెప్పించాలి", "आज का हिसाब") gives them, and **Hear it** reads it out in the
+owner's language.
+
+- **Today:** sales against a usual day of the same weekday, up to the same time.
+- **Spoils tonight:** stock is aged first in, first out from the deliveries Picoq heard; what's past its shelf life
+  after the rest of today's expected sales is listed with a markdown price. **Thrown** writes it off (out of stock,
+  into the waste book at cost).
+- **Order for tomorrow:** for each perishable, expected sales for tomorrow's weekday (the same weekday over 4 weeks,
+  blended with the last 7 days), plus a buffer that depends on shelf life, less what will still be good tomorrow.
+  Packaged goods about to run out ride along. One tap sends the list to the supplier on WhatsApp.
+- **The outcome:** the last 28 days are replayed buying what Picoq would have said each morning, against the same
+  sales. The panel shows the waste really thrown away, the waste it would have been, and the profit a leaner order
+  would have missed, with the net saving per month.
+
+Shelf lives are per product (`products.shelf_days`; milk, curd, puffs and pastries are set for the sample shops). The
+**Vegetables** demo shop is run by gut feel for 60 days (buy a busy day and a half each morning), so the replay has
+real waste to cut: on the sample, ₹7,163 thrown away in 4 weeks against ₹962 ordering Picoq's way, about ₹3,500 a
+month more profit after missed sales. Spoken quantities include half and quarter kilos ("ardha kg beans", "ಅರ್ಧ ಕೆಜಿ",
+"आधा किलो", "pav kilo chilli").

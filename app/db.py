@@ -8,7 +8,7 @@ import random
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS lines(
   id INTEGER PRIMARY KEY, entry_id INTEGER NOT NULL REFERENCES entries(id), product_id INTEGER NOT NULL REFERENCES products(id),
   qty REAL NOT NULL, unit_price REAL NOT NULL, unit_cost REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS waste(
+  id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id), qty REAL NOT NULL, unit_cost REAL NOT NULL,
+  at TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'owner');
 CREATE TABLE IF NOT EXISTS deals(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, price REAL NOT NULL, product_ids TEXT NOT NULL, created_at TEXT NOT NULL);
 """
@@ -115,8 +118,20 @@ def _init_one(seed: bool, sample: list) -> None:
         if "client_id" not in cols:     # one id per draft on the phone, so a retried save is never counted twice
             con.execute("ALTER TABLE entries ADD COLUMN client_id TEXT")
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL")
+        pcols = {r["name"] for r in con.execute("PRAGMA table_info(products)")}
+        if "shelf_days" not in pcols:     # perishables: days a batch stays good (NULL: keeps)
+            con.execute("ALTER TABLE products ADD COLUMN shelf_days INTEGER")
+        if "unit" not in pcols:           # kg, bunch, dozen, piece; '' for packets
+            con.execute("ALTER TABLE products ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
         if seed and not con.execute("SELECT 1 FROM products LIMIT 1").fetchone():
-            fill_sample(con, sample=sample)
+            if STORE.get() == "fresh":
+                from . import fresh
+                fresh.fill(con)
+            else:
+                fill_sample(con, sample=sample)
+        from . import stores
+        for name, days in stores.SHELF.items():
+            con.execute("UPDATE products SET shelf_days=? WHERE name=? AND shelf_days IS NULL", (days, name))
 
 
 # how busy each hour from 8 am to 8 pm is in the sample: school and office rush, a quiet afternoon, the evening crowd

@@ -44,6 +44,11 @@ NUMBER_WORDS = {
     "ఇరవై ఐదు": 25, "డెబ్బై ఐదు": 75, "पच्चीस": 25, "पचहत्तर": 75, "pachees": 25, "pachattar": 75,
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
     "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "hundred": 100, "a": None,
+    # parts of a kilo, for vegetables and fruit ("ardha kg beans", "pav kilo mirchi", "ondoovare kg tomato")
+    "half": 0.5, "ardha": 0.5, "arda": 0.5, "ಅರ್ಧ": 0.5, "ara": 0.5, "అర": 0.5, "aadha": 0.5, "adha": 0.5, "आधा": 0.5,
+    "आधी": 0.5, "quarter": 0.25, "kaal": 0.25, "ಕಾಲು": 0.25, "pav": 0.25, "paav": 0.25, "पाव": 0.25, "పావు": 0.25,
+    "paavu": 0.25, "mukkaal": 0.75, "mukkalu": 0.75, "ಮುಕ್ಕಾಲು": 0.75, "ముప్పావు": 0.75, "paune": 0.75, "पौना": 0.75,
+    "ondoovare": 1.5, "onduvare": 1.5, "ಒಂದೂವರೆ": 1.5, "okatinnara": 1.5, "ఒకటిన్నర": 1.5, "डेढ़ा": 1.5,
 }
 NUMBER_WORDS = {k: v for k, v in NUMBER_WORDS.items() if v is not None}
 
@@ -109,6 +114,11 @@ ASK = {
                    "fast selling|jaasti maarata|ಜಾಸ್ತಿ ಮಾರಾಟ|ಹೆಚ್ಚು ಮಾರಾಟ|ekkuva ammudaindi|ఎక్కువ అమ్ముడైంది|ఎక్కువగా అమ్ముడైంది|"
                    "sabse zyada bika|zyada bika|सबसे ज्यादा बिका|सबसे ज़्यादा बिका|ज़्यादा बिका|ज्यादा बिका"),
 }
+# the evening briefing: today's summary and tomorrow's order
+ASK["close"] = _words("close the day|close day|closing|day summary|daily summary|summary|end of day|briefing|tomorrow|"
+                      "for tomorrow|naale|naalege|ನಾಳೆ|ನಾಳೆಗೆ|ಇವತ್ತಿನ ಲೆಕ್ಕ|ಲೆಕ್ಕ|ದಿನದ ಲೆಕ್ಕ|lekka|"
+                      "repu|repatiki|రేపు|రేపటికి|ఈరోజు లెక్క|లెక్క|lekka chudu|"
+                      "kal ke liye|कल के लिए|आज का हिसाब|हिसाब|hisaab|hisab|din ka hisaab")
 # running low: answered with the reorder list
 ASK["reorder"] |= _words("low|running out|run out|finishing|khatam|खत्म|ख़त्म|mugiyutte|ಮುಗಿಯುತ್ತೆ|ಮುಗಿತಾ ಇದೆ|"
                          "aipotundi|అయిపోతుంది|అయిపోతున్నాయి|తక్కువగా ఉంది")
@@ -316,6 +326,27 @@ SAY = {
                  "hi": "सबसे पास की दुकानें: {list}."},
     "near_centre": {"en": " Distances are from Gandhi Circle.", "kn": " ದೂರ ಗಾಂಧಿ ವೃತ್ತದಿಂದ.", "te": " దూరం గాంధీ సర్కిల్ నుండి.",
                     "hi": " दूरी गांधी सर्किल से है."},
+    "close_today": {"en": "Today ₹{s} from {b} bills, {cmp}.", "kn": "ಇವತ್ತು {b} ಬಿಲ್, ₹{s} ವ್ಯಾಪಾರ, {cmp}.",
+                    "te": "ఈరోజు {b} బిల్లులు, ₹{s} అమ్మకాలు, {cmp}.", "hi": "आज {b} बिल, ₹{s} की बिक्री, {cmp}."},
+    "close_more": {"en": "{pct}% more than a usual {wd}", "kn": "ಸಾಮಾನ್ಯ {wd}ಕ್ಕಿಂತ {pct}% ಜಾಸ್ತಿ",
+                   "te": "సాధారణ {wd} కంటే {pct}% ఎక్కువ", "hi": "आम {wd} से {pct}% ज़्यादा"},
+    "close_less": {"en": "{pct}% less than a usual {wd}", "kn": "ಸಾಮಾನ್ಯ {wd}ಕ್ಕಿಂತ {pct}% ಕಡಿಮೆ",
+                   "te": "సాధారణ {wd} కంటే {pct}% తక్కువ", "hi": "आम {wd} से {pct}% कम"},
+    "close_same": {"en": "about the same as a usual {wd}", "kn": "ಸಾಮಾನ್ಯ {wd}ದಷ್ಟೇ", "te": "సాధారణ {wd} లాగే",
+                   "hi": "आम {wd} जितनी ही"},
+    "close_none_yet": {"en": "No sales recorded yet today.", "kn": "ಇವತ್ತು ಇನ್ನೂ ಯಾವ ಮಾರಾಟನೂ ಬರೆದಿಲ್ಲ.",
+                       "te": "ఈరోజు ఇంకా అమ్మకాలు నమోదు కాలేదు.", "hi": "आज अभी तक कोई बिक्री दर्ज नहीं हुई."},
+    "close_spoil": {"en": "{items} will spoil tonight: sell at a discount before closing.",
+                    "kn": "{items} ಇವತ್ತು ರಾತ್ರಿ ಹಾಳಾಗುತ್ತೆ: ಅಂಗಡಿ ಮುಚ್ಚುವ ಮುಂಚೆ ಕಡಿಮೆ ಬೆಲೆಗೆ ಮಾರಿ.",
+                    "te": "{items} ఈ రాత్రికి పాడవుతాయి: షాప్ మూసే ముందు తక్కువ ధరకు అమ్మండి.",
+                    "hi": "{items} आज रात ख़राब हो जाएगा: दुकान बंद करने से पहले सस्ते में बेच दीजिए."},
+    "close_order": {"en": "For tomorrow, {wd}, order {items}: about ₹{c}.", "kn": "ನಾಳೆ {wd}ಕ್ಕೆ {items} ತರಿಸಿ: ಸುಮಾರು ₹{c}.",
+                    "te": "రేపటికి ({wd}) {items} తెప్పించండి: సుమారు ₹{c}.", "hi": "कल {wd} के लिए {items} मँगाइए: लगभग ₹{c}."},
+    "close_no_order": {"en": "Nothing to order for tomorrow.", "kn": "ನಾಳೆಗೆ ಏನೂ ತರಿಸಬೇಕಿಲ್ಲ.",
+                       "te": "రేపటికి ఏమీ తెప్పించక్కర్లేదు.", "hi": "कल के लिए कुछ मँगाने की ज़रूरत नहीं."},
+    "close_saved": {"en": "Ordering this way would have saved about ₹{m} a month.",
+                    "kn": "ಹೀಗೆ ತರಿಸಿದ್ರೆ ತಿಂಗಳಿಗೆ ಸುಮಾರು ₹{m} ಉಳಿಯುತ್ತಿತ್ತು.",
+                    "te": "ఇలా తెప్పిస్తే నెలకు సుమారు ₹{m} మిగిలేవి.", "hi": "ऐसे मँगाते तो महीने में लगभग ₹{m} बचते."},
     "cancelled": {"en": "OK, not saved.", "kn": "ಸರಿ, ಸೇವ್ ಮಾಡಿಲ್ಲ.", "te": "సరే, సేవ్ చేయలేదు.", "hi": "ठीक है, सेव नहीं किया."},
 }
 
@@ -323,6 +354,16 @@ SAY = {
 def say(key: str, lang: str, **values) -> str:
     template = SAY[key].get(lang) or SAY[key]["en"]
     return template.format(**values)
+
+
+WEEKDAYS = {"en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+            "kn": ["ಸೋಮವಾರ", "ಮಂಗಳವಾರ", "ಬುಧವಾರ", "ಗುರುವಾರ", "ಶುಕ್ರವಾರ", "ಶನಿವಾರ", "ಭಾನುವಾರ"],
+            "te": ["సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం", "ఆదివారం"],
+            "hi": ["सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार"]}
+
+
+def weekday(n: int, lang: str) -> str:
+    return (WEEKDAYS.get(lang) or WEEKDAYS["en"])[n]
 
 
 def rupees(paise_or_rupees: float) -> str:

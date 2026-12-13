@@ -201,6 +201,37 @@ class ThreeShops(unittest.TestCase):
     def ask(self, store, text):
         return self.c.post("/api/understand", json={"text": text}, headers={"X-Picoq-Store": store}).json()
 
+    def test_close_the_day_is_asked_in_four_languages(self):
+        for text in ("close the day", "What should I order for tomorrow?", "today's summary", "ನಾಳೆಗೆ ಏನು ತರಿಸಬೇಕು",
+                     "ಇವತ್ತಿನ ಲೆಕ್ಕ", "రేపటికి ఏం తెప్పించాలి", "ఈరోజు లెక్క", "कल के लिए क्या मँगाना है", "आज का हिसाब"):
+            self.assertEqual(parse.intent(text), "ask_close", text)
+        self.assertEqual(parse.intent("what should I reorder"), "ask_reorder")
+        self.assertEqual(parse.intent("1 kg tomato"), "sale")
+
+    def test_fresh_shop_briefing_orders_for_tomorrow_and_shows_the_saving(self):
+        r = self.ask("fresh", "close the day")
+        self.assertEqual(r["intent"], "ask_close")
+        self.assertIn("tomorrow", r["reply"].lower())
+        brief = self.c.get("/api/insights/close", headers={"X-Picoq-Store": "fresh"}).json()
+        self.assertTrue(brief["order"], brief)
+        for row in brief["order"]:
+            self.assertGreater(row["qty"], 0)
+            self.assertGreater(row["cost"], 0)
+        self.assertEqual(brief["order_total"], sum(r["cost"] for r in brief["order"]))
+        out = brief["outcome"]
+        self.assertGreater(out["waste_actual"], out["waste_picoq"])   # the gut-feel shop threw more away
+        self.assertGreater(out["saved_month"], 0)                     # and that's after the sales a lean order misses
+        self.assertEqual(self.ask("fresh", "ondu kg tomato ardha kg beans 65 UPI")["lines"][1]["name"], "Beans")
+        self.assertEqual(self.ask("fresh", "1 kg ಹುರುಳಿಕಾಯಿ")["lines"][0]["name"], "Beans")
+
+    def test_spoiled_stock_is_written_off(self):
+        h = {"X-Picoq-Store": "fresh"}
+        tomato = next(p for p in self.c.get("/api/products", headers=h).json()["products"] if p["name"] == "Tomato")
+        r = self.c.post("/api/waste", json={"product_id": tomato["id"], "qty": 1}, headers=h).json()
+        self.assertEqual((r["name"], r["qty"], r["value"]), ("Tomato", 1, 20))
+        after = next(p for p in self.c.get("/api/products", headers=h).json()["products"] if p["name"] == "Tomato")
+        self.assertEqual(after["stock"], tomato["stock"] - 1)
+
     def test_barber_occupancy_is_chairs_full(self):
         occ = self.c.get("/api/dashboard", headers={"X-Picoq-Store": "barber"}).json()["areas"]["occupancy"]
         self.assertEqual(occ["unit"], "services")
@@ -227,7 +258,7 @@ class ThreeShops(unittest.TestCase):
 
     def test_switcher_shows_booking_policy_and_live_times(self):
         s = self.c.get("/api/stores", headers={"X-Picoq-Store": "barber"}).json()
-        self.assertEqual([x["key"] for x in s["stores"]], ["kirana", "barber", "bakery"])
+        self.assertEqual([x["key"] for x in s["stores"]], ["kirana", "barber", "bakery", "fresh"])
         self.assertFalse(s["online"]["live"])
         self.assertIn("₹50 advance to hold a slot, counted in the bill", s["online"]["policy"])
         self.assertIsNone(self.c.get("/api/stores").json()["online"])          # a kirana takes no bookings

@@ -26,7 +26,7 @@ let lastSaid = "";        // what Picoq said last: sent along so a follow-up ("h
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
-const rs = (n) => "₹" + number.format(n);
+const rs = (n) => "₹" + number.format(Math.abs(n) >= 100 ? Math.round(n) : n);   // ₹3,343 not ₹3,342.5; small prices keep paise
 
 async function api(path, body, form) {
   const opts = form ? { method: "POST", body: form } : body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
@@ -475,7 +475,7 @@ function tableCard(out) {
   const cell = (c, v) => c === "map" ? (/^https:\/\/maps\.google\.com\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="white-space:nowrap">📍 Map</a>` : "")
     : money.has(c) ? rs(v) : esc(v);
   const label = { kind: "Type", dist: "Away", map: "", name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
-    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price" };
+    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price", cost: "Cost" };
   if (out.intent === "ask_near") label.name = "Shop";
   const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}"${c === "dist" ? ' style="white-space:nowrap"' : ""}>${cell(c, r[c])}</td>`).join("")}</tr>`).join("");
   const el = bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
@@ -1019,6 +1019,7 @@ function setLanguage(button, announce = false) {
   lastLang = listenLang;
   try { localStorage.setItem("picoq-lang", listenLang); } catch (e) { /* storage blocked */ }
   pageLanguage(listenLang);
+  if (announce) refreshCloseDay();      // the briefing in the new language (not on first load: the dashboard fetches it)
   const current = $("lang-current");
   current.textContent = button.textContent;
   current.lang = listenLang;
@@ -1162,6 +1163,85 @@ function renderStock(low = [], updated = null) {
 
 let dashboardRequest = 0;
 let dashboardLoaded = false;
+// --- close the day: today against a usual day, what spoils tonight, tomorrow's order, what ordering this way saves ---
+const UNIT = { kg: ["kg", "kg"], bunch: ["bunch", "bunches"], dozen: ["dozen", "dozen"], piece: ["", ""] };
+function qtyUnit(q, unit) {
+  const u = UNIT[unit];
+  return u ? `${number.format(q)}${u[0] ? " " + (q === 1 ? u[0] : u[1]) : ""}` : `× ${number.format(q)}`;
+}
+let closeBrief = null, closeRequest = 0;
+async function refreshCloseDay() {
+  const request = ++closeRequest;
+  try {
+    const b = await api(`/api/insights/close?lang_code=${listenLang}`);
+    if (request !== closeRequest) return;
+    closeBrief = b;
+    renderCloseDay(b);
+  } catch { /* the briefing waits for the next refresh */ }
+}
+function renderCloseDay(b) {
+  const panel = $("closeday");
+  panel.hidden = !b.perishables && !b.low.length;
+  if (panel.hidden) return;
+  const t = b.today;
+  $("cd-today").textContent = rs(Math.round(t.revenue));
+  $("cd-today-note").textContent = !t.bills ? "No sales recorded yet today."
+    : t.pct == null || Math.abs(t.pct) < 5 ? `${plural(t.bills, "bill")}: about the same as a usual ${dayName(b.date)} by now.`
+    : `${plural(t.bills, "bill")}: ${Math.abs(t.pct)}% ${t.pct > 0 ? "more" : "less"} than a usual ${dayName(b.date)} by now (${rs(t.usual)}).`;
+  $("cd-top").innerHTML = t.top.map((r) => `<li><span>${esc(r.name)}</span><small>${esc(qtyUnit(r.qty, r.unit))} · ${rs(r.sales)}</small></li>`).join("");
+  // spoils tonight
+  $("cd-spoil-col").hidden = !b.perishables;
+  $("cd-spoil-total").textContent = b.spoil.length ? `${rs(b.spoil_value)} at cost` : "Nothing";
+  $("cd-spoil").innerHTML = b.spoil.slice(0, 5).map((r) => `<li><span><b>${esc(qtyUnit(r.qty, r.unit))}</b> ${esc(r.name)}</span>
+      <small>sell at ${rs(r.sell_at)}</small><button type="button" data-throw="${r.product_id}" data-qty="${r.qty}" title="Write it off: out of stock, into the waste book">Thrown</button></li>`).join("")
+    || '<li class="cd-empty">Everything left is still good tomorrow.</li>';
+  // tomorrow's order: perishables for one day, plus packaged goods about to run out
+  $("cd-tomorrow").textContent = b.tomorrow_name;
+  const lines = [...b.order.map((r) => ({ name: r.name, qty: qtyUnit(r.qty, r.unit), cost: r.cost })),
+                 ...b.low.map((r) => ({ name: r.name, qty: `× ${number.format(r.qty)}`, note: "running low" }))];
+  $("cd-order-total").textContent = b.order.length ? `≈ ${rs(b.order_total)}` : b.low.length ? plural(b.low.length, "item") : "Nothing";
+  $("cd-order").innerHTML = lines.slice(0, 7).map((r) => `<li><span><b>${esc(r.qty)}</b> ${esc(r.name)}</span><small>${r.cost ? rs(r.cost) : esc(r.note)}</small></li>`).join("")
+    || '<li class="cd-empty">Enough on the shelf for tomorrow.</li>';
+  const send = $("cd-send");
+  send.hidden = !lines.length;
+  if (lines.length) {
+    const msg = `Order for ${$("shop-name").textContent}, Gowribidanur, for ${b.tomorrow_name} morning:\n${lines.map((r) => `• ${r.qty} ${r.name}`).join("\n")}\nPlease confirm price and delivery time.`;
+    send.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  }
+  // the outcome: the last 4 weeks again, ordering this way
+  const o = b.outcome;
+  $("cd-outcome").hidden = !(o && o.saved_month > 0);
+  if (o && o.saved_month > 0) {
+    $("cd-saved").textContent = rs(o.saved_month);
+    $("cd-outcome-text").textContent = `In the last ${o.days} days ${rs(o.waste_actual)} of stock was thrown away. Ordering what Picoq suggests, `
+      + `against the same sales, it would have been ${rs(o.waste_picoq)}. That's after counting the ${rs(o.missed_profit)} of profit a smaller order would have missed.`;
+  }
+}
+function dayName(iso) {
+  return new Intl.DateTimeFormat("en-IN", { weekday: "long", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
+}
+$("cd-spoil").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-throw]");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    const r = await api("/api/waste", { product_id: Number(btn.dataset.throw), qty: Number(btn.dataset.qty) });
+    toast(`Written off: ${r.qty} ${r.name} (${rs(r.value)} at cost)`);
+    refreshDashboard();
+  } catch (err) { btn.disabled = false; toast("Couldn't save that. Try again."); }
+});
+$("closeday-hear").addEventListener("click", async () => {
+  const btn = $("closeday-hear");
+  btn.setAttribute("aria-busy", "true");
+  try {
+    const b = await api(`/api/insights/close?lang_code=${listenLang}`);
+    const en = listenLang === "en" ? "" : (await api("/api/insights/close?lang_code=en")).reply;
+    renderCloseDay(b);
+    await speak(b.reply, listenLang, en);
+  } catch { toast("Couldn't load today's briefing."); }
+  finally { btn.removeAttribute("aria-busy"); }
+});
+
 async function refreshDashboard() {
   const request = ++dashboardRequest;
   try {
@@ -1177,6 +1257,7 @@ async function refreshDashboard() {
     renderActivity(data.recent);
     renderStock(data.areas ? data.areas.inventory.low_list : data.low_stock, data.stock_updated);
     if (data.areas) renderAreas(data);
+    refreshCloseDay();
     dashboardLoaded = true;
     setConnection("Synced", true);
   } catch {
@@ -1245,19 +1326,21 @@ function renderAreas(data) {
       <small aria-hidden="true">${h.hour % 12 || 12}${h.hour < 12 ? "a" : "p"}</small></li>`;
   }).join("");
   // sourcing
+  const forTomorrow = src.buy.filter((b) => b.days_left === "tomorrow");
   tile("sourcing", src.buy.length ? `${plural(src.buy.length, "item")} to order` : "Nothing to order",
-    src.buy.length ? `About ${rs(src.total)} for the next 2 weeks` : "Everything lasts more than a week");
+    forTomorrow.length ? `About ${rs(forTomorrow.reduce((n, b) => n + b.cost, 0))} for tomorrow morning`
+    : src.buy.length ? `About ${rs(src.total)} for the next 2 weeks` : "Everything lasts more than a week");
   $("buy-sub").textContent = src.buy.length
     ? "Enough for 14 days of what sells, for items that will run out within a week."
     : "Nothing runs out this week. Picoq checks again after every sale.";
   $("buy-total").textContent = src.buy.length ? rs(src.total) : "";
-  $("buy-list").innerHTML = src.buy.map((b) => `<li><strong>${esc(b.name)}</strong><span class="qty">× ${number.format(b.qty)}</span>
-    <small>Runs out in about ${plural(Math.max(0, Math.round(b.days_left)), "day")}</small><span class="cost">≈ ${rs(b.cost)}</span></li>`).join("")
+  $("buy-list").innerHTML = src.buy.map((b) => `<li><strong>${esc(b.name)}</strong><span class="qty">${esc(b.unit ? qtyUnit(b.qty, b.unit) : "× " + number.format(b.qty))}</span>
+    <small>${b.days_left === "tomorrow" ? "For tomorrow: fresh stock, bought daily" : `Runs out in about ${plural(Math.max(0, Math.round(b.days_left)), "day")}`}</small><span class="cost">≈ ${rs(b.cost)}</span></li>`).join("")
     || '<li class="panel-placeholder">Nothing to buy right now.</li>';
   const send = $("buy-send");
   send.hidden = !src.buy.length;
   if (src.buy.length) {
-    const lines = src.buy.map((b) => `• ${number.format(b.qty)} × ${b.name}`).join("\n");
+    const lines = src.buy.map((b) => `• ${b.unit ? qtyUnit(b.qty, b.unit) : number.format(b.qty) + " ×"} ${b.name}`).join("\n");
     send.href = `https://wa.me/?text=${encodeURIComponent(`Order for ${$("shop-name").textContent}, Gowribidanur:\n${lines}\nPlease confirm price and delivery time.`)}`;
   }
   $("deliveries").innerHTML = src.deliveries.map((d) => {
@@ -1382,6 +1465,7 @@ function renderOnline(o, kind) {
     if (store !== "kirana") scene.dataset.emoji = s.emoji; else delete scene.dataset.emoji;
     renderOnline(s.online, s.kind);
     if (store !== "kirana") $("ask-clear").dataset.say = "Make a clearance deal";
-    if (store !== "kirana") $("shop-open-note").textContent = `Tap to change. AI assistants see ${s.kind === "bakery" ? "the cake prices" : "the open times"} and booking policy through Picoq's connector.`;
+    if (s.kind === "barber" || s.kind === "bakery") $("shop-open-note").textContent = `Tap to change. AI assistants see ${s.kind === "bakery" ? "the cake prices" : "the open times"} and booking policy through Picoq's connector.`;
+    else if (s.kind === "fresh") $("shop-open-note").textContent = "Tap to change. AI assistants see whether you're open, with today's prices.";
   } catch { /* the kirana page stays as it is */ }
 })();

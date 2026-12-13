@@ -843,3 +843,56 @@ body.is-listening .main { filter: brightness(1.1) saturate(1.08); transition: fi
 @keyframes listen-dot { 70% { box-shadow: 0 0 0 9px #ffffff00; } 100% { box-shadow: 0 0 0 0 #ffffff00; } }
 .listen-banner:focus-visible { outline: 3px solid var(--turmeric); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { body.is-listening .listen-light, .listen-banner-dot { animation: none; } }
+
+/* Close the day: the evening briefing (today, what spoils tonight, tomorrow's order, what ordering this way saves) */
+.shop-scene[data-store="fresh"] .scene-shop { opacity: 0; }
+.closeday { margin: 0 0 18px; padding: 18px 20px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line);
+  box-shadow: 0 1px 0 #0f1a3a08, 0 10px 26px #0f1a3a0d; }
+.closeday[hidden] { display: none; }
+.closeday-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.closeday-kicker { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--amber); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.closeday-kicker .icon { width: 14px; height: 14px; }
+.closeday h2 { margin: 0; font: 800 21px/1.15 var(--display); letter-spacing: -.01em; }
+.closeday-sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.closeday-hear { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: var(--board); color: #fff; font: 800 14px/1 var(--display); cursor: pointer; }
+.closeday-hear:hover { background: var(--board-deep); }
+.closeday-hear .icon { width: 18px; height: 18px; }
+.closeday-hear[aria-busy="true"] { opacity: .7; }
+.closeday-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.cd-col { min-width: 0; padding: 13px 14px; border-radius: 12px; background: #f6f7fb; }
+.cd-col[hidden] { display: none; }
+.cd-col h3 { margin: 0; font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .02em; }
+.cd-big { display: block; margin-top: 4px; font: 800 26px/1.1 var(--display); color: var(--ink); }
+.cd-note { margin: 4px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.cd-today .cd-big { color: var(--a-sales); }
+.cd-spoil { background: #fff4ec; }
+.cd-spoil .cd-big { color: #b4461a; }
+.cd-order { background: #eef7f1; }
+.cd-order .cd-big { color: var(--listen); }
+.cd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cd-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.cd-list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-list li b { font-weight: 800; }
+.cd-list li small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cd-list .cd-empty { color: var(--muted); font-size: 13px; }
+.cd-list button { flex: none; min-height: 32px; padding: 0 10px; border: 1px solid #e2b79c; border-radius: 999px; background: #fff; color: #8e3a12; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cd-list button:hover { background: #ffe9dc; }
+.cd-send { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; min-height: 40px; padding: 0 14px; border-radius: 999px; background: #1f8a4c; color: #fff;
+  font-size: 13px; font-weight: 800; text-decoration: none; }
+.cd-send[hidden] { display: none; }
+.cd-send .icon { width: 14px; height: 14px; }
+.cd-outcome { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: var(--board); color: #fff; }
+.cd-outcome[hidden] { display: none; }
+.cd-outcome-num { flex: none; display: grid; }
+.cd-outcome-num strong { font: 800 28px/1 var(--display); color: var(--turmeric); }
+.cd-outcome-num span { font-size: 12px; opacity: .85; }
+.cd-outcome p { margin: 0; font-size: 13px; line-height: 1.45; color: #e7eaf8; }
+@media (max-width: 900px) { .closeday-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .closeday { padding: 15px 14px; }
+  .closeday-head { flex-direction: column; }
+  .closeday h2 { font-size: 18px; }
+  .cd-outcome { flex-direction: column; align-items: flex-start; gap: 6px; }
+}
+@media (max-width: 560px) { .store-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } }

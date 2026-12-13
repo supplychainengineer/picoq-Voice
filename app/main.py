@@ -221,7 +221,7 @@ def _needs_ai(out: dict) -> bool:
     return any(l["status"] != "matched" for l in out.get("lines") or [])
 
 
-SIMPLE = {"ask_profit": "profit", "ask_stuck": "what is stuck", "ask_reorder": "what to reorder", "ask_today": "today",
+SIMPLE = {"ask_close": "close the day", "ask_profit": "profit", "ask_stuck": "what is stuck", "ask_reorder": "what to reorder", "ask_today": "today",
           "ask_best": "best seller", "ask_bill": "how much to pay", "credit": "credit", "yes": "yes", "no": "no", "undo": "undo"}
 PERIOD_LINE = {"yesterday": "sales yesterday", "week": "sales this week", "month": "sales this month"}
 
@@ -463,10 +463,24 @@ def deals():
 
 @app.get("/api/insights/{kind}")
 def insight(kind: str, lang_code: str = "en"):
-    if kind not in ("profit", "stuck", "reorder", "today"):
+    if kind not in ("profit", "stuck", "reorder", "today", "close"):
         raise HTTPException(404, "Unknown question")
     with db.connect() as con:
         return getattr(insights, kind)(con, lang_code)
+
+
+class Thrown(BaseModel):
+    product_id: int
+    qty: float = Field(gt=0)
+
+
+@app.post("/api/waste")
+def waste(t: Thrown):
+    """The owner throws spoiled stock away: it leaves the stock and goes in the waste book."""
+    with db.connect() as con:
+        if not con.execute("SELECT 1 FROM products WHERE id=?", (t.product_id,)).fetchone():
+            raise HTTPException(404, "No such product")
+        return insights.throw(con, t.product_id, t.qty)
 
 
 # --- optional services -------------------------------------------------------------------------------------------------
