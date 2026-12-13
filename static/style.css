@@ -825,3 +825,21 @@ button.mic[data-state="blocked"] .coin .icon, button.mic[data-state="error"] .co
   .composer-controls .coin { width: 64px; height: 64px; }
 }
 @media (prefers-reduced-motion: reduce) { .coin.flip { animation: none; } .coin { transition: none; } }
+
+/* Listening light: while the mic captures, the screen glows green at its edges and brightens, and a banner
+   at the top says Picoq is listening (tap to stop). Seen from across the counter; nothing is heard unseen. */
+.listen-light { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .25s ease;
+  background: radial-gradient(ellipse at 50% 50%, #ffffff00 58%, #c8ffdd40 82%, #8ff5b880 100%);
+  box-shadow: inset 0 0 0 7px #2fd07a, inset 0 0 36px 12px #3fe08abb, inset 0 0 90px 24px #b8ffd255; }
+body.is-listening .listen-light { opacity: 1; animation: listen-breathe 2.4s ease-in-out infinite; }
+@keyframes listen-breathe { 50% { box-shadow: inset 0 0 0 7px #2fd07a, inset 0 0 54px 20px #3fe08aee, inset 0 0 130px 40px #b8ffd270; } }
+body.is-listening .main { filter: brightness(1.1) saturate(1.08); transition: filter .25s ease; }
+.listen-banner { position: fixed; z-index: 61; top: 12px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 32px); min-height: 48px; padding: 8px 18px 8px 14px; border: 0; border-radius: 999px; background: var(--listen); color: #fff;
+  box-shadow: 0 0 0 4px #ffffffcc, 0 10px 28px #0d5a3066; font: 800 16px/1.1 var(--display); cursor: pointer; }
+.listen-banner[hidden] { display: none; }
+.listen-banner small { font: 600 13px/1.1 "Noto Sans", system-ui, sans-serif; opacity: .9; padding-left: 10px; border-left: 1px solid #ffffff66; }
+.listen-banner-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0 #ffffffaa; animation: listen-dot 1.2s ease-out infinite; }
+@keyframes listen-dot { 70% { box-shadow: 0 0 0 9px #ffffff00; } 100% { box-shadow: 0 0 0 0 #ffffff00; } }
+.listen-banner:focus-visible { outline: 3px solid var(--turmeric); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { body.is-listening .listen-light, .listen-banner-dot { animation: none; } }

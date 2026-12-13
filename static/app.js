@@ -685,6 +685,8 @@ const WORDS = {
   insights: { kn: "ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ", te: "షాప్ ఎలా నడుస్తోంది", hi: "दुकान कैसी चल रही है", en: "Store insights" },
   sourcing: { kn: "ಏನು ತರಿಸಬೇಕು", te: "ఏం తెప్పించాలి", hi: "क्या मंगवाना है", en: "Sourcing" },
   listen: { kn: "ನನ್ನ ಮಾತು ಕೇಳಿ", te: "నా మాట వినండి", hi: "मेरी बात सुनो", en: "Hey, listen to me" },
+  banner: { kn: "Picoq ಕೇಳ್ತಿದೆ", te: "Picoq వింటోంది", hi: "Picoq सुन रहा है", en: "Picoq is listening" },
+  stop: { kn: "ನಿಲ್ಲಿಸಲು ಒತ್ತಿ", te: "ఆపడానికి నొక్కండి", hi: "रोकने के लिए दबाएँ", en: "Tap to stop" },
   listening: { kn: "ಕೇಳ್ತಿದ್ದೀನಿ…", te: "వింటున్నాను…", hi: "सुन रहा हूँ…", en: "I'm listening…" },
 };
 
@@ -733,6 +735,15 @@ function renderMic() {
   $("micnote").textContent = action;
   const dn = $("dock-note"); if (dn) dn.textContent = action;
   $("dock")?.setAttribute("data-mic", mode);
+  // Privacy: whenever the mic is really capturing, the whole screen lights up and a banner says so, with a stop
+  // button. It goes the moment capture stops, so nobody near the phone is recorded without seeing it.
+  document.body.classList.toggle("is-listening", heard);
+  const banner = $("listen-banner");
+  if (banner) {
+    banner.hidden = !heard;
+    $("listen-banner-text").textContent = word("banner");
+    $("listen-banner-stop").textContent = word("stop");
+  }
 }
 // after a pause Chrome ends and restarts recognition: hold the label for a moment so it doesn't flicker
 function renderMicSoon() { clearTimeout(micLater); micLater = setTimeout(renderMic, 900); }
@@ -937,6 +948,7 @@ navigator.permissions?.query({ name: "microphone" }).then((p) => {
 // on a phone the hero scrolls away once results appear: a mic docked at the bottom stays in reach
 const dock = $("dock");
 $("dock-mic").addEventListener("click", () => mic.click());
+$("listen-banner").addEventListener("click", () => { if (listening || counterRec) mic.click(); });
 $("dock-type").addEventListener("click", () => { $("composer").scrollIntoView({ behavior: "smooth", block: "start" }); $("text").focus({ preventScroll: true }); });
 if ("IntersectionObserver" in window) {
   new IntersectionObserver(([e]) => { dock.hidden = e.isIntersecting; }, { rootMargin: "-60px 0px 0px 0px" })
