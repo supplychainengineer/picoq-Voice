@@ -55,6 +55,8 @@ allows: answer "which one?" by voice ("the first one" / "modalanedu").
 
 ## Round 2: jury, top 15 (100 points)
 
+Full brief with research and sources: [ROUND2.md](ROUND2.md).
+
 ### Problem and market opportunity: 25%
 
 - Who: small grocery and general stores (kirana) in Tier-3 towns, starting with Gowribidanur, Karnataka.
