@@ -107,6 +107,16 @@ class Understanding(unittest.TestCase):
         unknown = self.ask("3 zebracorn")["lines"][0]
         self.assertEqual(unknown["status"], "unknown")
 
+    def test_vegetables_not_in_the_shop_are_not_guessed_as_other_products(self):
+        # "ಹುರುಳಿಕಾಯಿ" (beans) used to offer Himalaya face wash: Kannada vowel signs made the two look alike
+        for said in ("1 ಹುರುಳಿಕಾಯಿ", "2 ಟೊಮೆಟೊ", "1 ಬಾಳೆಹಣ್ಣು", "1 beans"):
+            line = self.ask(said, "kn")["lines"][0]
+            self.assertEqual(line["status"], "unknown", (said, line))
+            self.assertNotIn("Himalaya Neem Face Wash 150ml", [o["name"] for o in line["options"]], said)
+        for said, name in (("1 ಮ್ಯಾಗೀ", "Maggi 70g"), ("1 ಕೊಲ್ಗೇಟ್", "Colgate Charcoal 240g"), ("1 ಸಕರೆ", "Sugar 1kg")):
+            line = self.ask(said, "kn")["lines"][0]
+            self.assertEqual((line["status"], line["name"]), ("matched", name), said)
+
     def test_questions(self):
         profit = self.ask("What made me the most money this month?")
         self.assertEqual(profit["intent"], "ask_profit")

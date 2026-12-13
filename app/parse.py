@@ -4,7 +4,7 @@ Works with no AI key: spoken numbers in three languages, fuzzy matching against 
 names the shop has taught it), and a total / payment check. Each item gets a confidence:
   >= 0.80  matched (shown, e.g. "colget -> Colgate Charcoal 240g")
   0.50-0.80  unclear (top 3 offered as buttons)
-  <  0.50  unknown (offer to add it as a new product)
+  <  0.50  unknown (offer to add it as a new product; a near-miss >= 0.45 is offered too)
 """
 import re
 import unicodedata
@@ -12,7 +12,7 @@ from difflib import SequenceMatcher
 
 from . import lang, nearby
 
-SURE, MAYBE = 0.80, 0.50
+SURE, MAYBE, NEAR = 0.80, 0.50, 0.45
 
 
 def _norm(text: str) -> str:
@@ -27,17 +27,39 @@ def _norm(text: str) -> str:
     return " ".join(text.split())
 
 
+def _skeleton(text: str) -> str:
+    """Kannada / Telugu / Hindi words without their vowel signs and viramas: "ಹುರುಳಿಕಾಯಿ" -> "ಹರಳಕಯ". The signs
+    are shared by almost every word, so comparing them letter by letter made "ಹುರುಳಿಕಾಯಿ" (beans) look 50% like
+    "ಹಿಮಾಲಯ" (Himalaya face wash)."""
+    return "".join(c for c in text if unicodedata.category(c) not in ("Mn", "Mc"))
+
+
+def _indic(text: str) -> bool:
+    return any("\u0900" <= c <= "\u0d7f" for c in text)
+
+
+def _ratio(a: str, b: str) -> float:
+    r = SequenceMatcher(None, a, b).ratio()
+    if _indic(a) or _indic(b):            # both the full spelling and the consonants have to look alike
+        a, b = _skeleton(a), _skeleton(b)
+        r = min(r, SequenceMatcher(None, a, b).ratio())
+    # a weak likeness only counts if the words at least start with the same sound ("beans" isn't "tea")
+    if r < 0.65 and a[:1] != b[:1]:
+        r *= 0.8
+    return r
+
+
 def _score(words: str, alias: str) -> float:
     if words == alias:
         return 1.0
-    ratio = SequenceMatcher(None, words, alias).ratio()
+    ratio = _ratio(words, alias)
     w, a = words.split(), alias.split()
     if a and all(x in w for x in a):                          # every word of the alias was said
         ratio = max(ratio, 0.85 + 0.15 * len(a) / max(len(w), 1))
     elif len(a) == 1:
         # one misheard word ("colget" for "colgate"): only words of 4+ letters that start the same way,
         # so short everyday words ("hai" vs "chai") don't turn into products
-        close = [SequenceMatcher(None, x, a[0]).ratio() for x in w if len(x) >= 4 and x[0] == a[0][0]]
+        close = [_ratio(x, a[0]) for x in w if len(x) >= 4 and x[0] == a[0][0]]
         if close and max(close) >= 0.8:
             ratio = max(ratio, max(close) * 0.95)
     return ratio
@@ -54,7 +76,8 @@ def match(words: str, aliases: list[tuple[int, str]], products: dict[int, dict])
     top = ranked[:3]
     options = [{"id": pid, "name": products[pid]["name"], "score": round(s, 2)} for pid, s in top]
     if not top or top[0][1] < MAYBE:
-        return {"status": "unknown", "heard": words, "options": options}
+        # not on the list: only near-misses are offered as buttons next to "+ New product", not any product
+        return {"status": "unknown", "heard": words, "options": [o for o in options if o["score"] >= NEAR]}
     if top[0][1] >= SURE and (len(top) == 1 or top[0][1] - top[1][1] >= 0.05):
         return {"status": "matched", "heard": words, "product": options[0], "options": options}
     return {"status": "unclear", "heard": words, "options": [o for o in options if o["score"] >= MAYBE]}
