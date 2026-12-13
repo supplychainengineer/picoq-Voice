@@ -4,6 +4,10 @@ One section per point on the jury's card. Each claim says where it comes from: a
 **this repo**, **live** (checked on Picoq's running servers on 13 Dec), or **`[YOU]`**, which only you can fill in
 from your own users. Don't present a number you can't source. "We don't know yet" scores better than a guess.
 
+**Team:** Nithin N (solo).
+
+**Slides:** [Picoq-Voice-pitch.pptx](Picoq-Voice-pitch.pptx).
+
 **The one line:** *Voice is how offline shops come online. The owner speaks sales at the counter, and the shop's
 stock, prices and deals become live for WhatsApp buyers today and AI agents tomorrow. We're building the
 foundation stone for the next Amazon, on the shops already in every street.*
@@ -16,8 +20,10 @@ foundation stone for the next Amazon, on the shops already in every street.*
 - **The owner of a small kirana (grocery and general store) in a Karnataka Tier-3 town**, starting with
   Gowribidanur: one or two people at the counter, a queue at peak hours, speaks **Kannada with English brand names**
   ("eradu Colgate ondu Lux"), paid in cash and UPI, keeps accounts in memory or a notebook.
-- **Not the user (yet):** supermarkets with billing machines (Reddy's, Vishal Mega Mart, Daily Zone in the same town),
-  or metro shops served by quick commerce.
+- **Also the user: town supermarkets that already bill on computers.** Reddy's Supermart in Gowribidanur has
+  computers and billing software, and still has **₹5 lakh of dead stock**. Billing records each sale; it doesn't tell
+  the owner what's stuck or help sell it. *(Nithin, from the shop)*
+- **Not the user (yet):** metro shops served by quick commerce.
 
 ### The specific pain: how often, and what it costs
 - **How often:** every sale. The owner can't write each one down mid-queue, so they **don't know which product
@@ -32,6 +38,8 @@ foundation stone for the next Amazon, on the shops already in every street.*
     data, so say "for example". `[YOU: one real shop's number, if you have one]`
 
 ### Evidence from real users, not only desk research
+- **Reddy's Supermart, Gowribidanur:** has computers and billing software, still **₹5 lakh of dead stock**. The gap
+  isn't recording sales; it's knowing what's stuck and selling it.
 - **Live (checked 13 Dec):** Picoq's agent server maps **28 places in Gowribidanur**: 6 grocery shops and
   supermarkets, 8 milk parlours, 2 bakeries, markets and petrol bunks. Each pin was placed in person.
 - **This repo / Picoq-V2:** the WhatsApp price bot (V1) is **live with real users**, and Picoq Local's deals count
