@@ -177,3 +177,28 @@ Shelf lives are per product (`products.shelf_days`; milk, curd, puffs and pastri
 real waste to cut: on the sample, ₹7,163 thrown away in 4 weeks against ₹962 ordering Picoq's way, about ₹3,500 a
 month more profit after missed sales. Spoken quantities include half and quarter kilos ("ardha kg beans", "ಅರ್ಧ ಕೆಜಿ",
 "आधा किलो", "pav kilo chilli").
+
+## Stock health (the dark-store playbook, for one counter)
+
+Inventory → **Stock health** runs stock the way quick-commerce dark stores do, sized for a kirana:
+
+- **Reorder point** = expected daily sales × supplier lead time (2 days) + safety stock (1.65 × day-to-day swing × √lead time). Below it, Picoq orders enough for the lead time plus 7 (A), 10 (B) or 14 (C) days.
+- **A / B / C:** the few items that make 80% of sales are never allowed to run out.
+- **Stock-out rate** (keep under 3%) and **fill rate**: how much of each day's demand is on the shelf.
+- **Dead stock:** money stuck in items that haven't sold in 30 days.
+- **Days of cover and stock turns:** whether too much money sits on the shelf.
+- **Shrinkage:** count a few items a day and type the number; anything missing (theft, mistakes, expiry) is measured against the ~1% of stock value dark stores plan for.
+- **Near the counter:** the fastest sellers, kept within reach.
+- **Festivals ahead:** Christmas, New Year, Sankranti and holidays lift particular items.
+
+## GST (prepared, not filed)
+
+The **GST** area works out the shop's returns from the sales and deliveries it records. Prices include GST, so each sale is split into its taxable value plus CGST and SGST at the product's rate. Rates and HSN codes default to the September 2025 rates, and the owner can change them.
+
+- **Not registered:** sales this financial year against the limit (₹40 lakh for goods, ₹20 lakh for a services business), and when the current pace would cross it.
+- **Composition:** CMP-08 every quarter (1% of taxable sales) and GSTR-4 once a year.
+- **Regular:** monthly or quarterly (QRMP). GSTR-1 gets B2C sales by rate and the HSN summary. GSTR-3B gets tax on sales minus input credit, box by box.
+- Due dates are shown for each return. **Download sheet** gives the numbers to enter on the GST portal, or to send to a CA.
+- Ask by voice: "GST eshtu kattabeku?"
+
+Picoq doesn't file: that needs the owner's GST portal login and OTP. Input credit is an estimate from recorded deliveries; only invoices from registered suppliers that show in GSTR-2B can be claimed. A CA's once-a-year check is still worth it.

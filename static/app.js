@@ -480,11 +480,12 @@ function useLocation(text, lang) {
 
 function tableCard(out) {
   const cols = out.columns || Object.keys(out.table?.[0] || {});
-  const money = new Set(["sales", "profit", "locked", "profit_30d", "price"]);
+  const money = new Set(["sales", "profit", "locked", "profit_30d", "price", "taxable", "gst"]);
   const cell = (c, v) => c === "map" ? (/^https:\/\/maps\.google\.com\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="white-space:nowrap">📍 Map</a>` : "")
     : money.has(c) ? rs(v) : esc(v);
   const label = { kind: "Type", dist: "Away", map: "", name: "Item", qty: "Sold", sales: "Sales", profit: "Profit", stock: "Stock", locked: "Cash stuck", unsold_days: "Days unsold",
-    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price", cost: "Cost" };
+    days_left: "Days left", order: "Order", profit_30d: "Profit 30d", bills: "Bills", price: "Price", cost: "Cost",
+    rate: "GST rate", taxable: "Taxable", gst: "GST" };
   if (out.intent === "ask_near") label.name = "Shop";
   const rows = (out.table || []).map((r) => `<tr>${cols.map((c) => `<td class="${c === "name" ? "" : "n"}"${c === "dist" ? ' style="white-space:nowrap"' : ""}>${cell(c, r[c])}</td>`).join("")}</tr>`).join("");
   const el = bot(`<div class="reply">${esc(out.reply)}</div>${rows ? `<div class="table-wrap"><table class="lines"><tr>${cols.map((c) => `<th class="${c === "name" ? "" : "n"}">${esc(label[c] || c)}</th>`).join("")}</tr>${rows}</table></div>` : ""}
@@ -693,6 +694,7 @@ const WORDS = {
   stock: { kn: "ಸ್ಟಾಕ್", te: "స్టాక్", hi: "स्टॉक", en: "Inventory" },
   insights: { kn: "ಅಂಗಡಿ ಹೇಗೆ ನಡೀತಿದೆ", te: "షాప్ ఎలా నడుస్తోంది", hi: "दुकान कैसी चल रही है", en: "Store insights" },
   sourcing: { kn: "ಏನು ತರಿಸಬೇಕು", te: "ఏం తెప్పించాలి", hi: "क्या मंगवाना है", en: "Sourcing" },
+  gst: { kn: "ಜಿಎಸ್ಟಿ", te: "జీఎస్టీ", hi: "जीएसटी", en: "GST" },
   listen: { kn: "ನನ್ನ ಮಾತು ಕೇಳಿ", te: "నా మాట వినండి", hi: "मेरी बात सुनो", en: "Hey, listen to me" },
   banner: { kn: "Picoq ಕೇಳ್ತಿದೆ", te: "Picoq వింటోంది", hi: "Picoq सुन रहा है", en: "Picoq is listening" },
   stop: { kn: "ನಿಲ್ಲಿಸಲು ಒತ್ತಿ", te: "ఆపడానికి నొక్కండి", hi: "रोकने के लिए दबाएँ", en: "Tap to stop" },
@@ -1314,7 +1316,7 @@ $("lang-menu").addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("lang-menu").open) { $("lang-menu").open = false; $("lang-menu").querySelector("summary").focus(); }
 });
 
-const QUESTIONS = { profit: "What made me the most money this month?", stuck: "What's stuck?", reorder: "What should I reorder?", today: "How much did I sell today?" };
+const QUESTIONS = { profit: "What made me the most money this month?", stuck: "What's stuck?", reorder: "What should I reorder?", today: "How much did I sell today?", gst: "How much GST do I pay?" };
 function renderExamples() {
   $("examples").innerHTML = EXAMPLES.map(([label, text]) => `<button type="button" data-say="${esc(text)}" title="${esc(text)}">${esc(label)}</button>`).join("");
 }
@@ -1522,6 +1524,8 @@ async function refreshDashboard() {
     renderActivity(data.recent);
     renderStock(data.areas ? data.areas.inventory.low_list : data.low_stock, data.stock_updated);
     if (data.areas) renderAreas(data);
+    refreshHealth();
+    refreshGst();
     refreshCloseDay();
     dashboardLoaded = true;
     setConnection("Synced", true);
@@ -1734,3 +1738,123 @@ function renderOnline(o, kind) {
     else if (s.kind === "fresh") $("shop-open-note").textContent = "Tap to change. AI assistants see whether you're open, with today's prices.";
   } catch { /* the kirana page stays as it is */ }
 })();
+
+
+// --- stock health: the dark-store way of running stock, for one counter -----------------------------------------------
+const lakh = (n) => (n >= 100000 ? `₹${number.format(Math.round(n / 1000) / 100)} L` : rs(n));
+const dayShort = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+async function refreshHealth() {
+  let h;
+  try { h = await api("/api/stock/health"); } catch { return; }
+  if (!h.items) { $("health").hidden = true; return; }
+  $("health").hidden = false;
+  const kpi = (label, value, note, bad) => `<div class="${bad ? "is-bad" : ""}"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
+  $("health-kpis").innerHTML = [
+    kpi("Stock-outs", `${h.stockout_rate}%`, `of selling items are empty · keep under ${h.stockout_limit}%`, h.stockout_rate > h.stockout_limit),
+    kpi("Fill rate", `${h.fill_rate}%`, "of daily demand is on the shelf", h.fill_rate < 97),
+    kpi("Days of cover", h.days_cover == null ? "—" : `${h.days_cover} days`, `stock turns ${h.turns}× a year`, h.days_cover > 45),
+    kpi("Dead stock", lakh(h.dead_value), `${plural(h.dead.length, "item")} unsold in 30 days`, h.dead_value > 0),
+    kpi("Shrinkage", `${h.shrink.pct}%`, h.shrink.counts ? `${rs(h.shrink.missing)} missing in ${plural(h.shrink.counts, "count")} · plan ${h.shrink.plan_pct}%` : "count a few items to measure it", h.shrink.pct > h.shrink.plan_pct),
+  ].join("");
+  const tips = [];
+  tips.push(`<b>${h.a_count} of ${h.items} items make 80% of your sales.</b> Never let these run out: ${esc(h.a_items.slice(0, 5).map(shortName).join(", "))}${h.a_items.length > 5 ? "…" : ""}`);
+  if (h.days_cover > 45) tips.push(`<b>${lakh(h.value)} of stock lasts about ${h.days_cover} days.</b> Dark stores keep days, not months: order smaller and more often, and that money is free for the shop.`);
+  if (h.near_counter.length) tips.push(`<b>Keep near the counter:</b> ${esc(h.near_counter.map(shortName).join(", "))}, your fastest sellers, within reach.`);
+  for (const f of h.festivals) tips.push(`<b>${esc(f.name)} ${f.days === 0 ? "today" : `in ${plural(f.days, "day")}`}:</b> stock up on ${esc(f.items.map(shortName).join(", "))} (about ${f.lift}× usual).`);
+  $("health-tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("");
+  $("health-reorder").innerHTML = h.reorder.length
+    ? h.reorder.slice(0, 6).map((r) => `<li><span><b>${esc(shortName(r.name))}</b> <i class="abc abc-${r.class}">${r.class}</i><small>${number.format(r.stock)} left · reorder at ${number.format(r.reorder_at)}${r.festival ? ` · ${esc(r.festival)}` : ""}</small></span><strong>${number.format(r.order)}${r.unit ? " " + esc(r.unit) : ""}</strong></li>`).join("")
+    : `<li class="panel-placeholder">Everything is above its reorder point (${h.lead_days}-day supplier lead time plus safety stock).</li>`;
+  $("health-dead").innerHTML = h.dead.length
+    ? h.dead.slice(0, 5).map((r) => `<li><span><b>${esc(shortName(r.name))}</b><small>${number.format(r.stock)} on the shelf</small></span><strong>${rs(r.value)}</strong></li>`).join("")
+    : '<li class="panel-placeholder">No dead stock: everything sold in the last 30 days.</li>';
+  $("health-count").innerHTML = h.to_count.map((r) => `<li><form class="count-form" data-count="${r.id}"><label><b>${esc(shortName(r.name))}</b><small>records say ${number.format(r.stock)}</small></label>
+    <input name="n" type="number" inputmode="decimal" min="0" step="any" required aria-label="Counted ${esc(r.name)}" placeholder="${number.format(r.stock)}"><button class="go">Save</button></form></li>`).join("")
+    + h.shrink.last.slice(0, 2).map((c) => `<li class="counted"><span><b>${esc(shortName(c.name))}</b><small>counted ${number.format(c.counted)} of ${number.format(c.expected)} · ${dayShort(c.at.slice(0, 10))}</small></span><strong class="${c.counted < c.expected ? "is-bad" : ""}">${c.counted < c.expected ? `−${number.format(c.expected - c.counted)}` : "✓"}</strong></li>`).join("");
+}
+$("health-count").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target.closest("[data-count]");
+  const n = Number(f.elements.n.value);
+  if (!(n >= 0)) return;
+  f.querySelector("button").disabled = true;
+  try {
+    const r = await api("/api/stock/count", { product_id: Number(f.dataset.count), counted: n });
+    toast(r.reply);
+    refreshDashboard();
+  } catch (err) { toast(`Couldn’t save the count: ${err.message}`); f.querySelector("button").disabled = false; }
+});
+
+// --- GST: returns prepared from what's recorded; the owner files on the portal ------------------------------------------
+let gstPeriod = "";
+const FORM_WHAT = { "GSTR-1": "Sales return", "GSTR-3B": "Monthly / quarterly tax", "CMP-08": "Composition tax", "GSTR-4": "Yearly composition return" };
+async function refreshGst() {
+  let g;
+  try { g = await api(`/api/gst${gstPeriod ? `?period=${gstPeriod}` : ""}`); } catch { return; }
+  $("gst-scheme").value = g.scheme;
+  $("gst-filing").value = g.filing;
+  $("gst-filing-wrap").hidden = g.scheme !== "regular";
+  if (!$("gst-period").value) $("gst-period").value = g.start.slice(0, 7);
+  if (document.activeElement !== $("gst-ca")) $("gst-ca").value = g.ca_fee || "";
+  $("gst-period-label").textContent = `${g.period}${g.complete ? "" : " · so far"}`;
+  const y = g.year;
+  const facts = [
+    ["Sales in " + g.period, rs(g.turnover), ""],
+    g.scheme === "none" ? ["GST to pay", "₹0", ""] : ["GST to pay", rs(g.payable), g.payable ? "is-bad" : ""],
+    g.scheme === "regular" ? ["Input credit (estimate)", rs(g.itc), ""] : ["Tax-free sales", rs(g.nil_rated), ""],
+    [g.scheme === "composition" ? "Composition limit used" : "Registration limit used", `${y.share}%`, y.share > 80 ? "is-bad" : ""],
+  ];
+  $("gst-facts").innerHTML = facts.map(([l, v, c]) => `<div><span>${esc(l)}</span><strong class="${c}">${v}</strong></div>`).join("");
+  const today = new Date().toISOString().slice(0, 10);
+  $("gst-returns").innerHTML = g.returns.length ? g.returns.map((r) => {
+    const days = Math.round((new Date(r.due) - new Date(today)) / 86400000);
+    return `<li><span class="gst-form">${esc(r.form)}</span><span><b>${esc(FORM_WHAT[r.form] || r.form)}</b><small>${esc(r.what)}</small></span>
+      <span class="gst-due ${days <= 7 ? "is-soon" : ""}">Due ${dayShort(r.due)}<small>${days < 0 ? "past due" : days === 0 ? "today" : `in ${plural(days, "day")}`}</small></span>
+      <strong>${r.amount == null ? "" : rs(r.amount)}</strong></li>`;
+  }).join("") : `<li class="gst-limit"><div class="gst-bar" style="--w:${Math.min(100, y.share)}%"><span></span></div>
+      <small>${lakh(y.turnover)} sold since ${dayShort(y.from)} · limit ${lakh(y.limit)} for ${y.kind}${y.cross_on ? ` · at this pace you cross it around ${dayShort(y.cross_on)}` : ""}</small></li>`;
+  const notes = [...g.notes];
+  if (g.saving_year) notes.unshift(`You pay your CA about ${rs(g.saving_year)} a year for returns. With Picoq preparing them, keep the CA for a once-a-year check.`);
+  if (g.unrated.length) notes.push(`No HSN code yet for: ${g.unrated.join(", ")}. Add it below.`);
+  $("gst-notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join("");
+  $("gst-rates").innerHTML = `<tr><th>GST rate</th><th class="n">Sales incl. GST</th><th class="n">Taxable value</th><th class="n">CGST</th><th class="n">SGST</th></tr>`
+    + (g.rates.map((r) => `<tr><td>${r.rate}%</td><td class="n">${rs(r.value)}</td><td class="n">${rs(r.taxable)}</td><td class="n">${rs(r.cgst)}</td><td class="n">${rs(r.sgst)}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="panel-placeholder">No sales in this period.</td></tr>');
+  $("gst-hsn-panel").hidden = !g.hsn;
+  if (g.hsn) $("gst-hsn").innerHTML = `<tr><th>HSN</th><th class="n">Rate</th><th class="n">Qty</th><th class="n">Taxable</th><th class="n">Tax</th></tr>`
+    + g.hsn.map((h) => `<tr><td>${esc(h.hsn)}<span class="hint">${esc(h.items)}</span></td><td class="n">${h.rate}%</td><td class="n">${number.format(h.qty)} ${esc(h.uqc)}</td><td class="n">${rs(h.taxable)}</td><td class="n">${rs(h.cgst + h.sgst)}</td></tr>`).join("");
+  const RATES = [0, 5, 18, 40];
+  $("gst-products").innerHTML = `<tr><th>Item</th><th class="n">GST</th><th class="n">HSN</th></tr>` + g.products.map((p) => `<tr data-gst="${p.id}"><td>${esc(p.name)}</td>
+    <td class="n"><select aria-label="GST rate for ${esc(p.name)}">${RATES.map((r) => `<option value="${r}" ${r === p.rate ? "selected" : ""}>${r}%</option>`).join("")}</select></td>
+    <td class="n"><input value="${esc(p.hsn || "")}" inputmode="numeric" maxlength="8" size="7" aria-label="HSN for ${esc(p.name)}"></td></tr>`).join("");
+  // the tile on the overview
+  tile("gst", g.scheme === "none" ? "Below the limit" : g.payable ? `${rs(g.payable)} to pay` : "Nothing to pay",
+    g.scheme === "none" ? `${lakh(y.turnover)} of ${lakh(y.limit)} this year`
+    : g.returns[0] ? `${g.returns.find((r) => r.amount != null)?.form || g.returns[0].form} due ${dayShort((g.returns.find((r) => r.amount != null) || g.returns[0]).due)}` : g.period);
+}
+const saveGst = async (body) => {
+  try { await api("/api/gst/settings", body); refreshGst(); } catch (e) { toast(`Couldn’t save: ${e.message}`); }
+};
+$("gst-scheme").addEventListener("change", (e) => saveGst({ gst_scheme: e.target.value }));
+$("gst-filing").addEventListener("change", (e) => saveGst({ gst_filing: e.target.value }));
+$("gst-ca").addEventListener("change", (e) => saveGst({ ca_fee: Number(e.target.value) || 0 }));
+$("gst-period").addEventListener("change", (e) => { gstPeriod = e.target.value; refreshGst(); });
+$("gst-setup").addEventListener("submit", (e) => e.preventDefault());
+$("gst-products").addEventListener("change", async (e) => {
+  const row = e.target.closest("[data-gst]");
+  if (!row) return;
+  const rate = Number(row.querySelector("select").value), hsn = row.querySelector("input").value.replace(/\D/g, "");
+  try { await api(`/api/products/${row.dataset.gst}/gst`, { rate, hsn }); toast("GST rate saved"); refreshGst(); }
+  catch (err) { toast(`Couldn’t save: ${err.message}`); }
+});
+$("gst-sheet").addEventListener("click", async () => {
+  try {
+    const res = await fetch(`/api/gst/sheet.csv${gstPeriod ? `?period=${gstPeriod}` : ""}`, { headers: { "X-Picoq-Store": store } });
+    if (!res.ok) throw new Error(res.statusText);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = `picoq-gst-${gstPeriod || $("gst-period").value || "period"}.csv`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) { toast(`Couldn’t make the sheet: ${e.message}`); }
+});

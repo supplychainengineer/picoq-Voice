@@ -537,3 +537,9 @@ def throw(con, product_id: int, qty: float) -> dict:
     con.execute("INSERT INTO waste(product_id,qty,unit_cost,at) VALUES(?,?,?,?)", (product_id, qty, p["cost"], db.now().isoformat()))
     con.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, product_id))
     return {"name": p["name"], "qty": qty, "value": round(qty * p["cost"])}
+
+
+def gst(con, code: str) -> dict:
+    """'how much GST do I pay?' (see gst.py)"""
+    from . import gst as tax
+    return tax.answer(con, code)

@@ -66,6 +66,7 @@
       <a href="#area-stock" class="nav-link" data-area="stock"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Inventory</a>
       <a href="#area-insights" class="nav-link" data-area="insights"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Store insights</a>
       <a href="#area-sourcing" class="nav-link" data-area="sourcing"><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>Sourcing</a>
+      <a href="#area-gst" class="nav-link" data-area="gst"><svg class="icon" aria-hidden="true"><use href="#i-rupee"/></svg>GST</a>
     </nav>
     <details class="settings">
       <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Voice settings</summary>
@@ -105,7 +106,7 @@
     <p class="shop-open-note" id="shop-open-note">Tap to change. AI assistants see this, with your live stock, on <a id="store-link" href="/store" target="_blank" rel="noopener">your store page</a>.</p>
   </div>
 
-  <nav class="areas" aria-label="Your shop in four parts">
+  <nav class="areas" aria-label="Your shop in five parts">
     <a class="area" data-area="sales" href="#area-sales"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-receipt"/></svg></span>
       <span class="area-name" data-name="sales">Daily transactions</span><strong id="tile-sales">—</strong><small class="area-note" id="tile-sales-note">Loading…</small></a>
     <a class="area" data-area="stock" href="#area-stock"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-box"/></svg></span>
@@ -114,6 +115,8 @@
       <span class="area-name" data-name="insights">Store insights</span><strong id="tile-insights">—</strong><small class="area-note" id="tile-insights-note">Loading…</small></a>
     <a class="area" data-area="sourcing" href="#area-sourcing"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-repeat"/></svg></span>
       <span class="area-name" data-name="sourcing">Sourcing</span><strong id="tile-sourcing">—</strong><small class="area-note" id="tile-sourcing-note">Loading…</small></a>
+    <a class="area" data-area="gst" href="#area-gst"><span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-rupee"/></svg></span>
+      <span class="area-name" data-name="gst">GST</span><strong id="tile-gst">—</strong><small class="area-note" id="tile-gst-note">Loading…</small></a>
   </nav>
 
   <section class="closeday" id="closeday" aria-labelledby="closeday-title" hidden>
@@ -253,6 +256,18 @@
       <div><h2 id="area-stock-title" data-name="stock">Inventory</h2><p id="area-stock-sub">What's on the shelf, what's running out and what isn't moving.</p></div>
     </header>
     <div class="area-facts" id="stock-facts"></div>
+    <section class="panel health-panel" id="health" aria-labelledby="health-title">
+      <div class="panel-heading">
+        <div><h3 id="health-title">Stock health</h3><p>Run like a quick-commerce dark store: reorder points with safety stock, A-B-C items, stock-outs, dead stock and shrinkage.</p></div>
+      </div>
+      <div class="health-kpis" id="health-kpis"><p class="panel-placeholder">Loading…</p></div>
+      <ul class="health-tips" id="health-tips"></ul>
+      <div class="health-cols">
+        <div><h4>Reorder now</h4><ul class="health-list" id="health-reorder"></ul></div>
+        <div><h4>Dead stock</h4><ul class="health-list" id="health-dead"></ul></div>
+        <div><h4>Count today</h4><p class="hint">Count the shelf and type the number. Anything missing is shrinkage.</p><ul class="health-list" id="health-count"></ul></div>
+      </div>
+    </section>
     <section class="panel stock-panel" id="stock-panel" aria-labelledby="stock-title">
       <div class="panel-heading">
         <div><h3 id="stock-title">Running low</h3><p id="stock-updated">Checking stock…</p></div>
@@ -318,6 +333,42 @@
       <div class="panel-heading"><div><h3 id="got-title">Last deliveries</h3><p>Stock you said you received</p></div></div>
       <ul class="activity" id="deliveries"><li class="panel-placeholder">Loading…</li></ul>
     </section>
+  </section>
+
+  <section class="area-section" id="area-gst" data-area="gst" aria-labelledby="area-gst-title">
+    <header class="area-head">
+      <span class="area-icon" aria-hidden="true"><svg class="icon"><use href="#i-rupee"/></svg></span>
+      <div><h2 id="area-gst-title" data-name="gst">GST</h2><p>Your returns, worked out from the sales and deliveries you record. Picoq prepares them; you file on the GST portal with your login.</p></div>
+    </header>
+    <form class="panel gst-setup" id="gst-setup">
+      <label><span>Your GST</span><select id="gst-scheme"><option value="none">Not registered</option><option value="composition">Composition scheme</option><option value="regular">Regular GST</option></select></label>
+      <label id="gst-filing-wrap"><span>Returns</span><select id="gst-filing"><option value="quarterly">Quarterly (QRMP)</option><option value="monthly">Monthly</option></select></label>
+      <label><span>Period</span><input type="month" id="gst-period"></label>
+      <label><span>Your CA charges a month (₹)</span><input id="gst-ca" type="number" inputmode="numeric" min="0" step="100" placeholder="e.g. 1500"></label>
+    </form>
+    <div class="area-facts" id="gst-facts"></div>
+    <section class="panel" aria-labelledby="gst-file-title">
+      <div class="panel-heading"><div><h3 id="gst-file-title">What to file</h3><p id="gst-period-label"></p></div></div>
+      <ul class="gst-returns" id="gst-returns"><li class="panel-placeholder">Loading…</li></ul>
+      <ul class="gst-notes" id="gst-notes"></ul>
+      <p class="buy-actions">
+        <button type="button" class="record-button" id="gst-sheet">Download sheet for the GST portal</button>
+        <button type="button" class="ghost-button" data-ask="gst">Ask “how much GST?”</button>
+      </p>
+    </section>
+    <section class="panel" aria-labelledby="gst-rates-title">
+      <div class="panel-heading"><div><h3 id="gst-rates-title">Sales by GST rate</h3><p>Prices include GST: each sale is split into its taxable value and the tax in it (CGST + SGST).</p></div></div>
+      <div class="table-wrap"><table class="lines" id="gst-rates"></table></div>
+    </section>
+    <section class="panel" id="gst-hsn-panel" aria-labelledby="gst-hsn-title" hidden>
+      <div class="panel-heading"><div><h3 id="gst-hsn-title">HSN summary</h3><p>GSTR-1 table 12, by HSN code and rate.</p></div></div>
+      <div class="table-wrap"><table class="lines" id="gst-hsn"></table></div>
+    </section>
+    <details class="panel gst-products">
+      <summary>GST rate and HSN of each product</summary>
+      <p class="hint">Defaults follow the September 2025 GST rates. Check them once with your CA; a change is used from then on.</p>
+      <div class="table-wrap"><table class="lines" id="gst-products"></table></div>
+    </details>
   </section>
 </main>
 <div class="dock" id="dock" hidden>

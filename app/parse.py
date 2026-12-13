@@ -121,6 +121,8 @@ def intent(text: str) -> str:
                     rest = rest.replace(" " + w + " ", " ")
                 if not any(lang.number(x) is not None for x in rest.split()):
                     return kind
+    if _has(t, lang.ASK["gst"]) and not numbers_in(toks):     # "how much GST do I pay?" isn't the customer's bill
+        return "ask_gst"
     if (_has(t, lang.BILL_HOW) and _has(t, lang.BILL_WHAT) and len(toks) <= 9 and not numbers_in(toks)
             and not period_of(t) and not _has(t, lang.ASK["today"] | lang.ASK["profit"])):
         return "ask_bill"             # "how much should they pay?": the bill at the counter, not a product
@@ -133,7 +135,7 @@ def intent(text: str) -> str:
             return "ask_best"
         if period_of(t) and _has(t, lang.SALES_WORDS) and not _has(t, lang.MOST):
             return "ask_period"
-    for kind in ("close", "profit", "stuck", "reorder", "today"):
+    for kind in ("gst", "close", "profit", "stuck", "reorder", "today"):
         if _has(t, lang.ASK[kind]) and not numbers:
             return "ask_" + kind
     if _has(t, lang.CLEAR):

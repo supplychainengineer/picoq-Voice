@@ -142,6 +142,12 @@ def _init_one(seed: bool, sample: list) -> None:
             con.execute("ALTER TABLE products ADD COLUMN shelf_days INTEGER")
         if "unit" not in pcols:           # kg, bunch, dozen, piece; '' for packets
             con.execute("ALTER TABLE products ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
+        if "gst_rate" not in pcols:       # GST %, HSN / SAC code and the unit for the HSN summary (see gst.py)
+            con.execute("ALTER TABLE products ADD COLUMN gst_rate REAL")
+            con.execute("ALTER TABLE products ADD COLUMN hsn TEXT NOT NULL DEFAULT ''")
+            con.execute("ALTER TABLE products ADD COLUMN uqc TEXT NOT NULL DEFAULT 'NOS'")
+        con.execute("CREATE TABLE IF NOT EXISTS counts(id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id), "
+                    "expected REAL NOT NULL, counted REAL NOT NULL, unit_cost REAL NOT NULL, at TEXT NOT NULL)")
         if seed and not con.execute("SELECT 1 FROM products LIMIT 1").fetchone():
             if STORE.get() == "fresh":
                 from . import fresh
@@ -150,7 +156,8 @@ def _init_one(seed: bool, sample: list) -> None:
                 fill_sample(con, sample=sample)
         if seed and STORE.get() == "kirana":
             add_products(con, SAMPLE_MORE)
-        from . import stores
+        from . import gst, stores
+        gst.fill_rates(con)
         for name, days in stores.SHELF.items():
             con.execute("UPDATE products SET shelf_days=? WHERE name=? AND shelf_days IS NULL", (days, name))
 
@@ -192,6 +199,38 @@ def fill_sample(con, days: int = 60, sample: list | None = None) -> None:
                               (at, rnd.choice(["UPI", "UPI", "cash"]), total)).lastrowid
             con.executemany("INSERT INTO lines(entry_id,product_id,qty,unit_price,unit_cost) VALUES(?,?,?,?,?)",
                             [(eid, pid, q, p, c) for pid, q, p, c in lines])
+    _sample_deliveries(con, start, days)
+
+
+def _sample_deliveries(con, start, days: int) -> None:
+    """The sample's suppliers: every Monday and Thursday the shop restocks what it sold since the last delivery
+    (history only: today's stock is already set). Three recent shelf counts, two of them a little short."""
+    from .stores import SHELF          # perishables (milk, curd, puffs) come daily: the close-the-day plan covers them
+    goods = {r["id"]: r["cost"] for r in con.execute("SELECT id, name, cost FROM products WHERE category!='service'")
+             if r["name"] not in SHELF}
+    last = start
+    for d in range(1, days):
+        day = start + timedelta(days=d)
+        if day.weekday() not in (0, 3):
+            continue
+        sold = con.execute("""SELECT l.product_id pid, SUM(l.qty) q FROM lines l JOIN entries e ON e.id=l.entry_id
+                              WHERE e.kind='sale' AND e.at>=? AND e.at<? GROUP BY l.product_id""",
+                           (last.isoformat(), day.isoformat())).fetchall()
+        lines = [(r["pid"], float(r["q"]), goods[r["pid"]]) for r in sold if r["pid"] in goods and r["q"] > 0]
+        last = day
+        if not lines:
+            continue
+        at = day.replace(hour=10, minute=15).isoformat()
+        eid = con.execute("INSERT INTO entries(kind,at,payment,total,source) VALUES('stock_in',?,'',?,'sample')",
+                          (at, sum(q * c for _, q, c in lines))).lastrowid
+        con.executemany("INSERT INTO lines(entry_id,product_id,qty,unit_price,unit_cost) VALUES(?,?,?,?,?)",
+                        [(eid, pid, q, 0, c) for pid, q, c in lines])
+    top = con.execute("""SELECT p.id, p.stock, p.cost FROM products p JOIN lines l ON l.product_id=p.id JOIN entries e ON e.id=l.entry_id
+                         WHERE e.kind='sale' AND p.category!='service' GROUP BY p.id ORDER BY SUM(l.qty*l.unit_price) DESC LIMIT 3""").fetchall()
+    for i, (p, short) in enumerate(zip(top, (2, 0, 1))):
+        at = (now() - timedelta(days=4 + 6 * i)).replace(hour=19, minute=40).isoformat()
+        con.execute("INSERT INTO counts(product_id,expected,counted,unit_cost,at) VALUES(?,?,?,?,?)",
+                    (p["id"], p["stock"] + short, p["stock"], p["cost"], at))
 
 
 def products(con) -> list[dict]:
