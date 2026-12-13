@@ -44,7 +44,7 @@
   <div class="identity">
     <a class="brand" href="#dashboard" aria-label="Picoq overview">
       <span class="brand-mark"><svg class="icon"><use href="#i-pulse"/></svg></span>
-      <span>Picoq<small id="brand-tagline">Voice for kirana shops</small></span>
+      <span>Picoq<small id="brand-tagline">Voice for local shops</small></span>
     </a>
     <details class="lang-menu" id="lang-menu">
       <summary aria-label="Language"><svg class="icon" aria-hidden="true"><use href="#i-language"/></svg><span id="lang-current" lang="kn">ಕನ್ನಡ</span></summary>
@@ -70,6 +70,7 @@
       <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Voice settings</summary>
       <div class="settings-body">
         <div class="counter"><label><input type="checkbox" id="counter"> Listen at counter</label><span id="countertag"></span></div>
+        <div class="counter"><label><input type="checkbox" id="coin-sound" checked> Coin sound on the mic button</label></div>
         <div class="keys" id="keys">Checking voice options…</div>
       </div>
     </details>
@@ -132,7 +133,7 @@
       <h2 id="voice-title"><span class="local" lang="kn">ಇವತ್ತು ಅಂಗಡಿಯಲ್ಲಿ ಏನಾಯ್ತು?</span><span class="en">What happened at the shop today?</span></h2>
       <p class="hero-description" data-t="say">Say a sale, a delivery or a question, in Kannada, Telugu, Hindi or English.</p>
       <div class="composer-controls">
-        <button id="mic" class="mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="micnote">Hey, listen to me</span></button>
+        <button id="mic" class="mic" type="button" aria-pressed="false"><span class="coin" aria-hidden="true"><svg class="icon"><use href="#i-mic"/></svg></span><span class="mic-label" id="micnote">Hey, listen to me</span></button>
         <form id="typed" class="typed">
           <input id="text" autocomplete="off" maxlength="1000" placeholder="e.g. 2 Lux, 70 cash" aria-label="Type a sale, stock delivery, or question">
           <label class="cam" title="Upload a bill photo">
@@ -293,7 +294,7 @@
   <p class="dock-live" id="dock-live" hidden aria-live="polite"></p>
   <div class="dock-row">
     <button class="dock-type" id="dock-type" type="button" aria-label="Type instead"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
-    <button class="mic dock-mic" id="dock-mic" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span id="dock-note">Hey, listen to me</span></button>
+    <button class="mic dock-mic" id="dock-mic" type="button" aria-pressed="false"><span class="coin" aria-hidden="true"><svg class="icon"><use href="#i-mic"/></svg></span><span class="mic-label" id="dock-note">Hey, listen to me</span></button>
   </div>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>

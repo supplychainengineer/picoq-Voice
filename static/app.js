@@ -872,7 +872,58 @@ function speakingNow(on) {
   }
 }
 
-mic.addEventListener("click", () => (listening || counterRec ? (stopListening(), stopCounter()) : startListening()));
+// The mic button is a coin: tapping it flips the coin and strikes it, like dropping a coin on the counter.
+// The sound is made here (Web Audio), so there's no file to load; the owner can turn it off in Voice settings.
+let coinAudio = null, coinSoundOn = true;
+try { coinSoundOn = localStorage.getItem("picoq-coin-sound") !== "off"; } catch (e) { /* storage blocked */ }
+$("coin-sound").checked = coinSoundOn;
+$("coin-sound").addEventListener("change", (e) => {
+  coinSoundOn = e.target.checked;
+  try { localStorage.setItem("picoq-coin-sound", coinSoundOn ? "on" : "off"); } catch (err) { /* storage blocked */ }
+  if (coinSoundOn) coinStrike(true);
+});
+function coinStrike(start) {
+  if (!coinSoundOn) return;
+  try {
+    coinAudio = coinAudio || new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = coinAudio, now = ctx.currentTime;
+    if (ctx.state === "suspended") ctx.resume();
+    const out = ctx.createGain();
+    out.gain.value = 0.22;
+    out.connect(ctx.destination);
+    // A struck metal disc rings at a few inharmonic partials; a start taps twice (strike and a small bounce).
+    const base = start ? 1480 : 1180;
+    const hits = start ? [[0, 1], [0.11, 0.35]] : [[0, 0.6]];
+    for (const [at, level] of hits) {
+      for (const [ratio, gain, decay] of [[1, 0.5, 0.45], [1.59, 0.28, 0.3], [2.14, 0.2, 0.22], [2.65, 0.12, 0.16]]) {
+        const osc = ctx.createOscillator(), env = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = base * ratio;
+        env.gain.setValueAtTime(0.0001, now + at);
+        env.gain.exponentialRampToValueAtTime(gain * level, now + at + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + at + decay);
+        osc.connect(env).connect(out);
+        osc.start(now + at);
+        osc.stop(now + at + decay + 0.05);
+      }
+    }
+  } catch (e) { /* no audio: the button still works */ }
+}
+function coinFlip() {
+  for (const b of [mic, $("dock-mic")]) {
+    const coin = b?.querySelector(".coin");
+    if (!coin) continue;
+    coin.classList.remove("flip");
+    void coin.offsetWidth;   // restart the animation
+    coin.classList.add("flip");
+  }
+}
+mic.addEventListener("click", () => {
+  const starting = !(listening || counterRec);
+  coinStrike(starting);
+  if (starting) coinFlip();
+  return starting ? startListening() : (stopListening(), stopCounter());
+});
 
 // if the microphone permission is taken away while listening, stop and say so
 navigator.permissions?.query({ name: "microphone" }).then((p) => {
@@ -1310,7 +1361,6 @@ function renderOnline(o, kind) {
     document.querySelectorAll("#store-switch [data-store]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.store === store)));
     $("shop-name").textContent = s.name;
     $("side-shop-name").textContent = s.name;
-    $("brand-tagline").textContent = s.tagline;
     document.title = `Picoq · ${s.name}`;
     EXAMPLES = s.examples;
     renderExamples();
