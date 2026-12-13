@@ -118,7 +118,7 @@ const voiceFor = (code) => {
 let toldNoVoice = {};
 let currentUtterance = null;   // kept so Chrome doesn't drop it half-way
 
-let currentAudio = null, hush = 0, speechSeq = 0, speechTimer = 0;
+let currentAudio = null, hush = 0, speechSeq = 0, speechTimer = 0, lastSpoken = { text: "", at: 0 };
 // Only one voice at a time: whatever is playing (Sarvam audio or the browser's voice) stops before anything new starts.
 function stopSpeaking() {
   clearTimeout(speechTimer);
@@ -130,6 +130,9 @@ function stopSpeaking() {
 }
 async function speak(text, lang, textEn = "") {
   if (!text || listening || hush) return;      // a listening session is never interrupted, and never hears Picoq
+  const now = Date.now(), said = String(text).trim();
+  if (said === lastSpoken.text && now - lastSpoken.at < 6000) return;   // the same words twice in a row: say them once
+  lastSpoken = { text: said, at: now };
   const my = ++speechSeq;                     // a newer reply wins: an older one still loading is dropped
   stopSpeaking();
   lastSaid = String(text).slice(0, 400);
@@ -976,7 +979,8 @@ async function endSession() {
   }
   const got = s.pieces.filter(Boolean);
   const lines = sessionLines(s).map((l) => ({ ...l }));
-  const questions = got.map((p) => p.question).filter(Boolean);
+  const questions = [...new Map(got.filter((p) => p.question)                 // asked twice (said again when it wasn't caught): answered once
+    .map((p) => [p.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), p.question])).values()];
   const control = got.map((p) => p.control).filter(Boolean).pop();
   const code = got.find((p) => p.lang)?.lang || s.lang;
   // what was said for the shop opens the results (talk that was dropped isn't written out on screen)
