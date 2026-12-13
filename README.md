@@ -56,13 +56,25 @@ says which is not set). The server reduces Picoq Local's workspace to those thre
 ## For AI agents: MCP server at `/mcp`
 
 Any AI agent that speaks [MCP](https://modelcontextprotocol.io) can find the town's shops through Picoq. The app
-serves a small MCP server at `http://localhost:3000/mcp` (Streamable HTTP), started with the app. Its 3 tools only read:
+serves a small MCP server at `http://localhost:3000/mcp` (Streamable HTTP), started with the app. Three tools read, and
+two let an agent order from this shop for pickup:
 
 | Tool | What it answers | From |
 |---|---|---|
 | `find_price(item)` | *"Where is Diet Coke cheapest?"*: prices per shop, unit, when each was seen, whether it's still current | Picoq Local `GET /api/local/search?q=` (bot key) |
 | `shop_deals()` | Deals running today at the town's shops, biggest saving first | Picoq Local `GET /api/local/deals` (bot key) |
 | `shop_insights(question)` | This shop's profit, stuck stock, what to reorder, today's sales (*"what's stuck?"*, Kannada / Telugu / Hindi too) | The voice app's own book |
+| `request_order(items)` | *"Get me 2 Maggi from Reddy's"*: asks the shop to hold items for pickup, returns an `order_id` | The voice app: read aloud on the shop's phone |
+| `check_order(order_id)` | Accepted (ready, pay at the counter), declined, still waiting, or expired | The voice app |
+
+**The agent order loop.** An agent calls `request_order([{"item": "Maggi", "qty": 2}])`. Within a few seconds the
+shop's phone shows the order and reads it aloud in the owner's language (*"New order for pickup: 2 Maggi. ₹28.
+Accept?"*). The owner says **"haudu"** (or taps Accept): the sale is recorded and stock goes down, and plain undo
+("hindakke") cancels it. Saying **"illa"** (or tapping Decline) refuses it. `check_order` then tells the agent
+*"Confirmed: ready for pickup at Reddy's Supermart. Pay ₹28 at the counter."* Limits: nothing is paid online, no
+name or phone number is asked for, up to 10 items and 1–20 of each, never more than the stock, at most 5 orders
+waiting at once, and an unanswered request expires after 10 minutes. The agent sees prices and its order, never
+costs or stock levels.
 
 Needs `PICOQ_LOCAL_URL` and `PICOQ_BOT_KEY` for the first two (without them the tool answers "PICOQ_BOT_KEY not set:
 key not set"); `shop_insights` always works. Agent lookups aren't counted as buyers' searches or deal views on
@@ -140,7 +152,8 @@ app/db.py        SQLite: products (+ the names people say), entries, lines, deal
 app/keys.py      optional Sarvam speech and Claude (bill photos, hard sentences)
 app/local.py     Picoq Local: deals go live, the deal QR, read-only search and deals
 static/pitch.html the projector screen at /pitch (counts only)
-app/agent.py     MCP server for AI agents at /mcp: find_price, shop_deals, shop_insights (read-only)
+app/agent.py     MCP server for AI agents at /mcp: find_price, shop_deals, shop_insights, request_order, check_order
+app/orders.py    agent orders: request, owner accepts or declines by voice, expiry, limits
 app/main.py      FastAPI routes
 static/          the one-screen app: tap-to-talk listening, cards, undo, counter listening, offline queue
 tests/           python -m unittest discover -s tests

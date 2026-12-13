@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS lines(
   qty REAL NOT NULL, unit_price REAL NOT NULL, unit_cost REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS deals(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, price REAL NOT NULL, product_ids TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, at TEXT NOT NULL, expires_at TEXT NOT NULL, items TEXT NOT NULL,
+  total REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending'
+    CHECK(status IN ('pending','accepted','declined','expired','cancelled')),
+  decided_at TEXT, entry_id INTEGER REFERENCES entries(id));
 """
 
 # name, category, cost, price, MRP, stock, sold per day (0 = stuck), aliases (English letters, Kannada, Telugu, Hindi)

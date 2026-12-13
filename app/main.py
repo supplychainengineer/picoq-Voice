@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, db, insights, keys, lang, local, parse
+from . import agent, db, insights, keys, lang, local, orders, parse
 
 
 def _load_env_file(path: Path) -> None:
@@ -222,6 +222,7 @@ def _undo(con, entry_id: int | None, code: str) -> dict:
         sign = 1 if row["kind"] == "sale" else -1
         con.execute("UPDATE products SET stock=MAX(0, stock+?) WHERE id=?", (sign * l["qty"], l["product_id"]))
     con.execute("UPDATE entries SET undone=1 WHERE id=?", (row["id"],))
+    orders.undone(con, row["id"])
     return {"reply": lang.say("undone", code), "reply_en": lang.say("undone", "en"), "undone": row["id"]}
 
 
@@ -323,6 +324,39 @@ def _local_error(e: httpx.HTTPError) -> str:
 def deals():
     with db.connect() as con:
         return {"deals": insights.deals(con)}
+
+
+# --- orders from AI agents (made with the MCP tool request_order) -----------------------------------------------------
+
+@app.get("/api/orders/pending")
+def orders_pending(lang_code: str = "en"):
+    with db.connect() as con:
+        waiting = orders.pending(con)
+    for o in waiting:
+        o["reply"], o["reply_en"] = orders.spoken(o, lang_code), orders.spoken(o, "en")
+    return {"orders": waiting}
+
+
+class Decide(BaseModel):
+    lang: str = "en"
+
+
+@app.post("/api/orders/{order_id}/accept")
+def order_accept(order_id: int, d: Decide):
+    with db.connect() as con:
+        done = orders.accept(con, order_id)
+    if not done:
+        return {"ok": False, "reply": lang.say("order_gone", d.lang), "reply_en": lang.say("order_gone", "en")}
+    return {"ok": True, **done, "reply": lang.say("order_accepted", d.lang), "reply_en": lang.say("order_accepted", "en")}
+
+
+@app.post("/api/orders/{order_id}/decline")
+def order_decline(order_id: int, d: Decide):
+    with db.connect() as con:
+        done = orders.decline(con, order_id)
+    if not done:
+        return {"ok": False, "reply": lang.say("order_gone", d.lang), "reply_en": lang.say("order_gone", "en")}
+    return {"ok": True, **done, "reply": lang.say("order_declined", d.lang), "reply_en": lang.say("order_declined", "en")}
 
 
 @app.get("/api/insights/{kind}")

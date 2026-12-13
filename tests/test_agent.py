@@ -1,4 +1,4 @@
-"""The read-only MCP server at /mcp: its 3 tools, with every HTTP call to Picoq Local mocked."""
+"""The MCP server at /mcp: its read-only tools, with every HTTP call to Picoq Local mocked."""
 import asyncio
 import json
 import os
@@ -15,6 +15,7 @@ from mcp import Client  # noqa: E402
 from app import agent, db  # noqa: E402
 from app.main import app  # noqa: E402
 
+ALL_TOOLS = {"find_price", "shop_deals", "shop_insights", "request_order", "check_order"}
 SET = {"PICOQ_LOCAL_URL": "http://picoq-local.test", "PICOQ_BOT_KEY": "bot-secret"}
 SEARCH = {"status": "results", "product": {"id": 1, "name": "Diet Coke", "unit": "300 ml"},
           "lowest_recorded_price_paise": 3900,
@@ -52,14 +53,15 @@ class Tools(unittest.TestCase):
     def setUpClass(cls):
         db.init()
 
-    def test_three_read_only_tools(self):
+    def test_read_only_tools_and_one_request(self):
         async def go():
             async with Client(agent.server) as c:
                 return (await c.list_tools()).tools
         tools = {t.name: t for t in asyncio.run(go())}
-        self.assertEqual(set(tools), {"find_price", "shop_deals", "shop_insights"})
+        self.assertEqual(set(tools), ALL_TOOLS)
         for t in tools.values():
-            self.assertTrue(t.annotations.read_only_hint, t.name)
+            # request_order only asks: nothing is sold until the owner accepts by voice
+            self.assertEqual(t.annotations.read_only_hint, t.name != "request_order", t.name)
             self.assertFalse(t.annotations.destructive_hint, t.name)
 
     def test_find_price_asks_picoq_local_with_the_bot_key_and_hides_collectors(self):
@@ -145,7 +147,7 @@ class OverHTTP(unittest.TestCase):
                                                    "clientInfo": {"name": "test", "version": "1"}})
             self.assertEqual(init["serverInfo"]["name"], "picoq")
             names = {t["name"] for t in self.rpc(client, "tools/list", id=2)["tools"]}
-            self.assertEqual(names, {"find_price", "shop_deals", "shop_insights"})
+            self.assertEqual(names, ALL_TOOLS)
             with env(**SET), mock.patch("httpx.get", return_value=ok(DEALS)):
                 res = self.rpc(client, "tools/call", {"name": "shop_deals", "arguments": {}}, id=3)
             self.assertFalse(res.get("isError"))

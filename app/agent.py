@@ -1,24 +1,29 @@
-"""Picoq for AI agents: a small, read-only MCP server at /mcp (Streamable HTTP).
+"""Picoq for AI agents: a small MCP server at /mcp (Streamable HTTP).
 
 Any MCP client (Claude, the MCP inspector, other agents) can find prices and deals at the town's shops on Picoq
-Local, and ask this shop's own numbers. Nothing here writes: no sales, no stock, no deals.
+Local, ask this shop's own numbers, and ask the shop to hold items for pickup. The only write is a request: the
+shop owner accepts or declines it by voice, and only then is a sale recorded. No payment, no names or numbers.
 
 - find_price(item):        Picoq Local's price search   (GET {PICOQ_LOCAL_URL}/api/local/search?q=, bot key)
 - shop_deals():            deals running in town        (GET {PICOQ_LOCAL_URL}/api/local/deals, bot key)
 - shop_insights(question): this shop's profit / stuck stock / reorder / today answers, from the voice app's own book
+- request_order(items):    ask this shop to hold items for pickup; the owner says yes or no by voice
+- check_order(order_id):   whether the shop accepted, declined, or hasn't answered yet
 """
 import contextlib
 import re
 
 import httpx
+from pydantic import BaseModel, Field
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import db, insights, keys, lang, local, parse
+from . import db, insights, keys, lang, local, orders, parse
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
+REQUEST = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
 
 server = MCPServer(
     name="picoq",
@@ -114,6 +119,40 @@ def shop_insights(question: str) -> dict:
         return {"question": "overview", **{k: getattr(insights, k)(con, "en") for k in ("profit", "stuck", "reorder")}}
 
 
+class OrderItem(BaseModel):
+    item: str = Field(description='What to buy, as people say it: "Maggi", "Tata Salt", "Lux soap".', max_length=80)
+    qty: int = Field(default=1, description="How many, 1-20.")
+
+
+@server.tool(title="Ask the shop to hold items for pickup", annotations=REQUEST)
+def request_order(items: list[OrderItem]) -> dict:
+    """Ask this shop (the Picoq voice app's shop) to keep items ready for pickup, e.g.
+    [{"item": "Maggi", "qty": 2}, {"item": "Tata Salt", "qty": 1}]. Up to 10 items, 1-20 of each.
+
+    The request is read aloud on the shop owner's phone; they accept or decline by voice. Nothing is paid online and
+    no name or phone number is needed: the buyer pays at the counter. Returns an order_id and status "pending".
+    Call check_order with the order_id after a minute. A request nobody answers expires in 10 minutes.
+    Tell the person it isn't confirmed until check_order says "accepted".
+    """
+    try:
+        with db.connect() as con:
+            order = orders.request(con, [i.model_dump() for i in items])
+    except orders.OrderError as e:
+        raise ToolError(str(e)) from None
+    return orders.for_agent(order, local.shop_name())
+
+
+@server.tool(title="Check an order", annotations=READ_ONLY.model_copy(update={"open_world_hint": False}))
+def check_order(order_id: str) -> dict:
+    """Whether the shop accepted (ready for pickup, pay at the counter), declined, or hasn't answered an order made
+    with request_order. Status: pending, accepted, declined, expired (no answer in 10 minutes) or cancelled."""
+    with db.connect() as con:
+        order = orders.get(con, order_id[:20])
+    if not order:
+        raise ToolError(f"No order {order_id!r}. Use the order_id request_order gave.")
+    return orders.for_agent(order, local.shop_name())
+
+
 # --- serving it at /mcp inside the FastAPI app -----------------------------------------------------------------------
 
 class _Endpoint:
@@ -132,7 +171,8 @@ endpoint = _Endpoint()
 @contextlib.asynccontextmanager
 async def running():
     """Start the MCP server with the app. Stateless JSON: any client, any number of app workers, no sessions to keep.
-    Read-only tools, so the Host header isn't restricted (the app is reached by LAN address or tunnel at demos)."""
+    The Host header isn't restricted (the app is reached by LAN address or tunnel at demos): the tools only read, and
+    an order is just a request until the owner accepts it, with limits on how many can wait."""
     endpoint.app = server.streamable_http_app(
         streamable_http_path="/mcp", stateless_http=True, json_response=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))

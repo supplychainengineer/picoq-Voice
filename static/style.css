@@ -266,6 +266,7 @@ section[id], main[id], .activity-panel { scroll-margin-top: 18px; }
 .newform input { width: 100%; padding: 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .tag { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; background: var(--green-soft); color: var(--brand-dark); }
 .tag + .reply { margin-top: 7px; }
+.order-tag { background: #fff1d6; color: #8a5300; }
 .table-wrap { overflow-x: auto; }
 .toast { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 5; max-width: min(360px, calc(100% - 36px)); border-radius: 9px; background: var(--ink); color: white; padding: 12px 15px; font-size: 13px; box-shadow: 0 8px 24px #18251e32; }
 @media (min-width: 1680px) { .main { margin-inline: auto; position: relative; left: calc(var(--sidebar-width) / 2); } }

@@ -107,11 +107,13 @@ voice ─► speech-to-text (Sarvam, or the browser's own, free) ─► Picoq's 
           numbers in 4 languages · fuzzy product match · sizes / weights / ₹ amounts · total check
        ─► draft card ─► owner says "haudu" ─► SQLite book: stock, average cost, profit
        ─► insights (profit / stuck / reorder / days left) ─► clearance deal ─► Picoq Local ─► WhatsApp + AI agents
+       AI agent ─► MCP request_order ─► shop phone reads it aloud ─► owner says "haudu" ─► sale recorded ─► agent: "ready"
 ```
 Built here: spoken numbers in Kannada, Telugu and Hindi (both scripts) and English, including compounds (*nooru
 tombattu* = 190); confidence bands (≥80% used, 50–80% three buttons, <50% "add as new"); learning per shop; pack
 sizes, weights and rupee amounts ("half kg sugar", "nooru rupees sakkare"); profit at average cost; the deal engine;
-offline queue; and the agent server. **Every feature works with no AI key.** 45 automated tests, including 80
+offline queue; the agent server; and the **agent order loop** (an AI agent orders for pickup, the owner accepts by
+voice). **Every feature works with no AI key.** 55 automated tests, including 80
 unscripted counter sentences. *(this repo)*
 
 ### How the main task is completed by voice, end to end
@@ -137,7 +139,8 @@ Sample Kirana's stock, last updated by the voice app on 12 Dec at 20:33 IST.
 |---|---|---|
 | **API cost** | Every feature works without paid APIs (browser speech, rules engine). Sarvam speech-to-text is **₹30 per hour of audio** *(Sarvam)*. Estimate: 150 sales a day × 5 seconds ≈ 12.5 minutes ≈ **₹6 a day, under ₹200 a month per shop** (speech-to-text only; spoken replies extra). Claude is used only for bill photos and sentences the rules can't read | Switch per shop between free and paid speech by its accuracy |
 | **Accuracy** (noise, accents, mixed languages) | Below 60% confidence it asks again; close matches shown as buttons; a total check; **nothing saves without "yes"**; learns the shop's words | Measure the misheard rate with real owners |
-| **Consent and privacy** (a mic at the counter) | Counter mode keeps only sale phrases; the pitch screen shows counts only; agents never see who collected a price; WhatsApp buyers start the chat themselves | A consent notice at the counter; per-shop logins before a second shop |
+| **Consent and privacy** (a mic at the counter) | Counter mode keeps only sale phrases; the pitch screen shows counts only; agents never see who collected a price; WhatsApp buyers start the chat themselves; agent orders carry no name, number or payment | A consent notice at the counter; per-shop logins before a second shop |
+| **A runaway agent floods the counter** | Agent orders wait for the owner's "haudu"; at most 5 waiting, 10 items, 20 each, never above stock; expire in 10 minutes; undo cancels | Per-agent keys and rate limits before going public |
 | **Owners stop using it** | No tap per sale (counter mode); replies spoken in their language | A daily WhatsApp summary |
 | **Wrong prices shown to buyers** | Every price shows when it was seen; stale ones are marked; "confirm at the shop" | |
 | **WhatsApp rules** (24-hour window) | Buyers start the chat by scanning the QR | Approved message templates |

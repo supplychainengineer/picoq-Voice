@@ -75,8 +75,8 @@ Full brief with research and sources: [ROUND2.md](ROUND2.md).
      collected in person at the town's shops. A ledger app has no buyers on the other side.
   2. **Local data:** each shop's learnt words and real costs, plus verified prices per shop that competitors
      would have to walk the town to collect.
-  3. **Any AI agent can find the shops** (MCP server at `/mcp`): Picoq's shops can be found by Claude and other
-     agents, not only by people on WhatsApp.
+  3. **Any AI agent can find the shops and order from them** (MCP server at `/mcp`): Claude asks for 2 Maggi, the
+     shop's phone reads it aloud, the owner says "haudu", and Claude hears "ready for pickup, pay ₹28 at the counter".
 - **Adoption:** a QR at the counter → WhatsApp, no app install for buyers; for owners the app opens in a browser.
 
 ### Technical depth and relevance: 25%. *Does it deliver on the problem?*
@@ -88,7 +88,9 @@ Show live, in this order (about 3 minutes):
 3. "Clear the shampoos" → deal that keeps the margin → "yes" → **live on Picoq Local** → judges scan the QR with
    their own phones and see the deal on WhatsApp.
 4. `/pitch` on the projector: shops, live deals, items priced, live from Picoq Local.
-5. (If asked about AI) Claude Code connected to `/mcp` answers "where is Diet Coke cheapest?" from real shop data.
+5. **Agent order loop:** a judge asks Claude (connected to `/mcp`) "get me 2 Maggi from Reddy's" → the shop phone
+   says "New order for pickup: 2 Maggi. ₹28. Accept?" → you say "haudu" → Claude: "Confirmed, ready for pickup at
+   Reddy's Supermart. Pay ₹28 at the counter." (Ask Claude to check the order after you answer.)
 
 ### Risks and challenges: 25%. *What could go wrong, and how it's handled*
 

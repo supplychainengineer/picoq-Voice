@@ -411,6 +411,69 @@ function dealCard(out) {
   speak(out.reply, out.lang, out.reply_en);
 }
 
+// --- orders from AI agents ------------------------------------------------------------------------------------------
+// An agent (Claude, through the MCP tool request_order) asks the shop to hold items for pickup. The request is read
+// aloud; "haudu" / Accept records the sale, "illa" / Decline refuses it. Unanswered requests expire after 10 minutes.
+const orderCards = new Map();   // order id -> { el, confirmation, done }
+
+function orderCard(o) {
+  workspace.hidden = false;
+  viewResults.hidden = true;
+  const rows = o.items.map((l) => `<tr><td>${esc(l.name)}</td><td class="n">${l.qty}</td><td class="n">${rs(l.price)}</td><td class="n">${rs(l.price * l.qty)}</td></tr>`).join("");
+  const el = bot(`<span class="tag order-tag">Agent order · pickup</span><div class="reply">${esc(o.reply)}</div>
+    <div class="table-wrap"><table class="lines"><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr>${rows}</table></div>
+    <div class="total"><span>Pay at the counter</span><span>${rs(o.total)}</span></div>
+    <span class="hint">Asked by an AI assistant for a customer. No payment taken, no name or number shared. Expires in 10 minutes.</span>
+    <div class="acts"><button class="go" data-accept>Accept</button><button data-decline>Decline</button></div><div class="state" role="status" data-state></div>`);
+  const card = { el, done: false };
+  const box = el.querySelector("[data-state]");
+  const controls = el.querySelector(".acts");
+  let busy = false;
+  const finish = (text) => {
+    card.done = true;
+    if (pending === card.confirmation) pending = null;
+    controls.remove();
+    box.textContent = text;
+  };
+  const decide = async (how) => {
+    if (busy || card.done) return;
+    busy = true;
+    controls.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try {
+      const r = await api(`/api/orders/${o.id}/${how}`, { lang: lastLang });
+      finish(r.reply);
+      speak(r.reply, lastLang, r.reply_en);
+      if (r.ok && how === "accept") refreshDashboard();
+    } catch (e) {
+      box.innerHTML = `<span class="warn">Couldn’t answer: ${esc(e.message)}</span>`;
+      controls.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    } finally {
+      busy = false;
+    }
+  };
+  el.querySelector("[data-accept]").onclick = () => decide("accept");
+  el.querySelector("[data-decline]").onclick = () => decide("decline");
+  card.confirmation = { yes: () => decide("accept"), no: () => decide("decline") };
+  card.expire = () => finish("No longer waiting: expired, or answered on another screen.");
+  if (!pending) pending = card.confirmation;   // don't take "yes" away from a draft the owner is confirming
+  orderCards.set(o.id, card);
+  speak(o.reply, lastLang, o.reply_en);
+}
+
+async function pollOrders() {
+  try {
+    const { orders } = await api(`/api/orders/pending?lang_code=${encodeURIComponent(lastLang)}`);
+    const waiting = new Set(orders.map((o) => o.id));
+    for (const o of orders) if (!orderCards.has(o.id)) orderCard(o);
+    for (const [id, card] of orderCards) {
+      if (!card.done && !waiting.has(id)) card.expire();
+      if (!card.done && !pending) pending = card.confirmation;   // the owner finished another card: this one's next
+    }
+  } catch { /* offline: try again next tick */ }
+}
+setInterval(pollOrders, 4000);
+pollOrders();
+
 // --- offline queue ---------------------------------------------------------------------------------------------------
 const QUEUE_KEY = "picoq-queue";
 let flushing = false;
